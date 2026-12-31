@@ -1,0 +1,11 @@
+# How Render runs the game: https://render.com/docs/blueprint-spec
+services:
+  - type: web
+    name: skardu-trip
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /
+    autoDeployTrigger: commit

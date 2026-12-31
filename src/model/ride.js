@@ -1,0 +1,241 @@
+// Motorbike dynamics on the real road line.
+// Lean makes the turn: yaw rate = g * tan(lean) / speed. The bars counter-steer to start a lean, grip limits
+// it, a geared engine drives and brakes it, and a sprung chassis dives, squats and rides the bumps.
+import { clamp, lerp, smooth, HALF } from './world.js';
+
+/** World units run 1.4x faster than the speedometer, so gravity is scaled to match the speed shown. */
+export const GRAVITY = 9.81 * 1.4;
+const IDLE_RPM = 1300;
+const RED_LINE = 9400;
+export const GEARS = {
+  cg125: [2.769, 1.882, 1.45, 1.174, 1],
+  cd70: [2.9, 1.75, 1.25, 1],
+  gs150: [2.6, 1.72, 1.32, 1.08, 0.92],
+};
+
+export const newMotion = () => ({
+  heading: 0, // angle to the road, right is positive
+  lean: 0,
+  leanRate: 0,
+  steerInput: 0, // smoothed A/D, -1 to 1
+  steerAngle: 0, // handlebars
+  slip: 0, // rear wheel sliding out
+  gear: 1,
+  rpm: IDLE_RPM,
+  shiftTimer: 0,
+  shiftCooldown: 0,
+  shiftWay: 0, // 1 up, -1 down, for the rider's foot
+  shiftRefused: '', // why the last manual change did not happen
+  justShifted: false,
+  throttle: 0,
+  brake: 0,
+  accel: 0,
+  pitch: 0,
+  pitchRate: 0,
+  heave: 0,
+  heaveRate: 0,
+});
+
+const ease = (dt, rate) => 1 - Math.exp(-dt * rate);
+const torque = (rpm) => {
+  const curve = clamp(1 - ((rpm - 6900) / 6300) ** 2, 0.3, 1);
+  return rpm > RED_LINE ? curve * Math.max(0, 1 - (rpm - RED_LINE) / 350) : curve;
+};
+const bumpAt = (distance) =>
+  Math.sin(distance * 1.73) * 0.42 +
+  Math.sin(distance * 0.61 + 1.3) * 0.62 +
+  Math.sin(distance * 4.31 + 0.4) * 0.24 +
+  Math.sin(distance * 9.7) * 0.1;
+
+// ---------- engine and gearbox. Returns push (acceleration) and coast (engine braking)
+function runEngine(motion, speed, spec, gears, dt, input, offRoad) {
+  const SHIFT_JOLT = 0.4; // the nose dips or lifts as the clutch bites
+  const lastRatio = gears.at(-1);
+  const rpmIn = (gear) => ((speed / input.topSpeed) * 9000 * gears[gear - 1]) / lastRatio;
+  const clutchRpm =
+    motion.gear === 1 ? IDLE_RPM + motion.throttle * 2600 * (1 - smooth(1, 6, speed)) : IDLE_RPM;
+  const rpm = Math.max(rpmIn(motion.gear), clutchRpm);
+
+  motion.shiftCooldown -= dt;
+  motion.shiftTimer = Math.max(0, motion.shiftTimer - dt);
+  const shiftTo = (gear) => {
+    if (gear < 1 || gear > gears.length) return void (motion.shiftRefused = gear < 1 ? 'lowest' : 'highest');
+    if (rpmIn(gear) > RED_LINE + 300) return void (motion.shiftRefused = 'fast');
+    motion.shiftWay = Math.sign(gear - motion.gear);
+    motion.gear = gear;
+    motion.shiftTimer = 0.24;
+    motion.pitchRate -= motion.shiftWay * SHIFT_JOLT;
+    motion.shiftCooldown = 0.55 + offRoad * 1.3; // soft ground must not make the gearbox hunt
+    motion.justShifted = true;
+  };
+  if (input.manualGears) {
+    if (input.gearRequest) shiftTo(motion.gear + input.gearRequest);
+    else if (speed < 0.3) motion.gear = 1; // standing still, the rider clicks down to first
+  } else if (motion.shiftCooldown < 0) {
+    const { gear, throttle } = motion;
+    const upAt = lerp(5600, 8300, throttle);
+    const downAt = lerp(3000, 4700, throttle);
+    if (gear < gears.length && rpm > upAt && rpmIn(gear + 1) > 2800) shiftTo(gear + 1);
+    else if (gear > 1 && rpm < downAt && rpmIn(gear - 1) < 8000) shiftTo(gear - 1);
+  }
+
+  const wanted = input.brake > 0.05 ? 0 : input.throttle;
+  motion.throttle = lerp(motion.throttle, wanted, ease(dt, wanted > motion.throttle ? 8 : 10));
+  motion.rpm = lerp(motion.rpm, motion.shiftTimer > 0 ? rpm * 0.82 : rpm, ease(dt, 14));
+
+  const ratio = (gears[motion.gear - 1] / gears[0]) ** 0.75;
+  // too high a gear for the speed and the engine labours
+  const labouring = input.manualGears && motion.gear > 1 ? lerp(0.35, 1, smooth(1500, 3200, rpm)) : 1;
+  const pullAway = labouring * lerp(1.32, 1, clamp(speed / input.topSpeed));
+  const push =
+    motion.shiftTimer > 0 ? 0 : motion.throttle * spec.acc * ratio * torque(rpm) * input.power * pullAway;
+  const coast = (1 - motion.throttle) * smooth(0.5, 4, speed) * (0.35 + 1.5 * (rpm / 9000) * ratio);
+  return { push, coast };
+}
+
+/** Nitro pushes past the engine's own top speed, up to about a third more. */
+const NITRO_TOP = 1.35;
+function nitro(spec, speed, topSpeed, drag) {
+  const fade = 1 - smooth(NITRO_TOP - 0.2, NITRO_TOP, speed / topSpeed);
+  return (spec.acc * 1.1 + drag) * fade;
+}
+
+/** Brakes share the tyres with cornering, so a leaned bike stops less well. */
+function runBrakes(motion, speed, grip, dt, input) {
+  const wanted = input.brake * (input.slide ? 0.55 : 0.92);
+  motion.brake = lerp(motion.brake, wanted, ease(dt, wanted > motion.brake ? 7 : 12));
+  const cornering = Math.tan(motion.lean) / grip;
+  const gripLeft = Math.sqrt(Math.max(0.12, 1 - cornering * cornering));
+  return motion.brake * grip * GRAVITY * gripLeft;
+}
+
+// ---------- steering. Only the keys steer, the bike never follows the road by itself. Each mode returns { turn: yaw rate wanted, lean: yaw rate the lean should show }
+/** Realistic: the keys lean the bike and nothing else happens. */
+function steerByLean(motion, speed, maxLean, input) {
+  const mostLean = Math.min(maxLean * 0.76, Math.atan((1.15 * speed) / GRAVITY));
+  const strength = Math.min(input.sensitivity * (input.slide ? 1.25 : 1), 1.3);
+  const turn =
+    (GRAVITY * Math.tan(motion.steerInput * mostLean * strength)) / speed + (input.drift * 1.5) / speed;
+  return { turn, lean: turn };
+}
+
+/** Direct: the keys turn the bike, and it keeps going where it points. Turns get wider with speed. */
+function steerByHand(motion, speed, input) {
+  const strength = input.sensitivity * (input.slide ? 1.25 : 1);
+  const turn = motion.steerInput * Math.min(0.95, 11 / speed) * strength + (input.drift * 1.5) / speed;
+  return { turn, lean: turn };
+}
+
+function updateLean(motion, speed, wantedTurn, maxLean, dt, quick) {
+  const wanted = Math.atan((wantedTurn * speed) / GRAVITY);
+  const target = clamp(wanted, -maxLean, maxLean) * smooth(0.8, 5, speed);
+  // a damped spring, a little lazier when the wheels spin fast
+  const stiffness = lerp(10, 7.4, clamp(speed / 38)) * (quick ? 1.25 : 1);
+  const push = stiffness * stiffness * (target - motion.lean) - 2 * 0.92 * stiffness * motion.leanRate;
+  motion.leanRate += push * dt;
+  motion.lean = clamp(motion.lean + motion.leanRate * dt, -1, 1);
+}
+
+// ---------- roadside: a wall stops you, a bank only slows you down
+function meetEdge(motion, state, edge) {
+  if (Math.abs(state.d) <= edge.limit) return 0;
+  const side = Math.sign(state.d);
+  const into = state.v * Math.sin(motion.heading) * side;
+  state.d = side * edge.limit;
+  if (into <= 0) return 0;
+  if (!edge.hard) {
+    state.v *= 1 - Math.min(0.3, into * 0.03);
+    motion.heading = lerp(motion.heading, -side * 0.03, 0.2); // the bank turns you, it does not snap
+    return Math.min(into, 2);
+  }
+  state.v *= 1 - Math.min(0.6, into * into * 0.012);
+  motion.heading = -side * Math.min(0.07, 0.015 + into * 0.008);
+  motion.leanRate -= side * Math.min(2.2, into * 0.3);
+  motion.pitchRate += into * 0.05;
+  return into;
+}
+
+/** Pitch from braking and drive, heave from bumps and cornering load. */
+function updateSuspension(motion, state, speed, offRoad, dt, roughness) {
+  const size = (0.0035 + roughness * 0.013 + offRoad * 0.05) * smooth(0.5, 7, speed);
+  const track = state.s + state.d * 2.3 * offRoad; // every line over rough ground is different
+  const bump = bumpAt(track);
+  const pitchTarget =
+    clamp(-motion.accel * 0.0098, -0.05, 0.095) + (bumpAt(track + 1.3) - bump) * size * 0.75;
+  const heaveTarget =
+    -0.022 * (1 / Math.cos(motion.lean) - 1) - Math.max(0, -motion.accel) * 0.0016 + bump * size;
+  const steps = Math.max(1, Math.ceil(dt / 0.012));
+  const stepTime = dt / steps;
+  for (let i = 0; i < steps; i++) {
+    motion.pitchRate += (170 * (pitchTarget - motion.pitch) - 13 * motion.pitchRate) * stepTime;
+    motion.pitch += motion.pitchRate * stepTime;
+    motion.heaveRate += (230 * (heaveTarget - motion.heave) - 13 * motion.heaveRate) * stepTime;
+    motion.heave += motion.heaveRate * stepTime;
+  }
+}
+
+/**
+ * Advance the bike by dt. `state` is the trip: s (along), d (sideways), v (speed).
+ * input: throttle, brake, steer, slide, boost, grip, topSpeed, power, sensitivity, drift,
+ * roughness, manualGears, gearRequest, edge {limit, hard}, steering: direct | real
+ */
+export function drive(motion, state, world, spec, bikeId, dt, input) {
+  const speed = state.v;
+  const here = world.at(state.s, state.d);
+  const offRoad = smooth(HALF - 0.4, HALF + 0.6, Math.abs(state.d));
+  const grip = input.grip * (1 - offRoad * 0.4);
+
+  // --- along the road
+  const gears = GEARS[bikeId];
+  const { push, coast } = runEngine(motion, speed, spec, gears, dt, input, offRoad);
+  const braking = runBrakes(motion, speed, grip, dt, input);
+  const endPush = spec.acc * (gears.at(-1) / gears[0]) ** 0.75 * torque(9000);
+  const airDrag = (endPush - 0.2) / (input.topSpeed * input.topSpeed);
+  let accel = push - coast - braking - 0.2 - airDrag * speed * speed - here.grade * 6.2;
+  if (input.boost) accel += nitro(spec, speed, input.topSpeed, airDrag * speed * speed);
+  accel -= offRoad * (0.5 + speed * 0.085); // soft ground
+  const coastingToStop = input.throttle < 0.05;
+  if (coastingToStop && speed < 0.6) accel = Math.min(accel, 0);
+  const nextSpeed = clamp(speed + accel * dt, 0, 60);
+  state.v = nextSpeed < 0.2 && coastingToStop ? 0 : nextSpeed;
+  const felt = clamp((state.v - speed) / Math.max(dt, 1e-4), -11, 8);
+  motion.accel = lerp(motion.accel, felt, ease(dt, 12));
+
+  // --- steering
+  const rollingSpeed = Math.max(speed, 1.2);
+  const maxLean = Math.atan(grip) * 0.97;
+  const roadTurn = here.curv * speed;
+  const quick = input.steering !== 'real';
+  const keyTarget = input.steer;
+  const releasing = Math.abs(keyTarget) < 0.05 || keyTarget * motion.steerInput < 0;
+  const ramp = (releasing ? 9 : 5.5) * dt;
+  motion.steerInput = clamp(keyTarget, motion.steerInput - ramp, motion.steerInput + ramp);
+
+  let wanted;
+  if (input.steering === 'real') wanted = steerByLean(motion, rollingSpeed, maxLean, input);
+  else wanted = steerByHand(motion, rollingSpeed, input);
+  updateLean(motion, rollingSpeed, wanted.lean, maxLean, dt, quick);
+
+  // the front wheel answers the keys at once, the lean follows
+  const mostTurn = Math.min((GRAVITY * Math.tan(maxLean)) / rollingSpeed, 1.6);
+  const wheelTurn = clamp(wanted.turn, -mostTurn, mostTurn) * smooth(0, 1.2, speed);
+  const leanTurn = (GRAVITY * Math.tan(motion.lean)) / rollingSpeed;
+  const walking = 1 - smooth(1.5, 6, speed);
+  const turn = lerp(leanTurn, wheelTurn, Math.max(walking, quick ? 0.85 : 0));
+  motion.heading = clamp(motion.heading + (turn - roadTurn) * dt, -1, 1);
+
+  const slide = input.slide && speed > 5 ? clamp(input.steer * 0.42 + motion.lean * 0.25, -0.5, 0.5) : 0;
+  motion.slip = lerp(motion.slip, slide, ease(dt, 5));
+  const counterSteer = -motion.leanRate * 0.085 * smooth(3, 9, speed);
+  const bars = Math.atan((1.3 * turn) / rollingSpeed) * 1.5 + counterSteer - motion.slip * 0.7;
+  motion.steerAngle = lerp(motion.steerAngle, clamp(bars, -0.6, 0.6), ease(dt, 16));
+
+  // --- move
+  state.d += speed * Math.sin(motion.heading) * dt;
+  const bendStretch = Math.max(0.6, 1 - state.d * here.curv);
+  state.s = clamp(state.s + ((speed * Math.cos(motion.heading)) / bendStretch) * dt, 20, world.len - 20);
+  if (state.s >= world.len - 20) state.v = 0; // the road ends here
+  const impact = meetEdge(motion, state, input.edge);
+  updateSuspension(motion, state, speed, offRoad, dt, input.roughness);
+  return { offRoad, impact, hitWall: input.edge.hard };
+}

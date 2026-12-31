@@ -1,0 +1,339 @@
+// One step of riding: input -> physics -> collisions -> needs -> places
+import { clamp, lerp, smooth, EDGE, HALF } from '../model/world.js';
+import { U } from '../view/engine/gfx.js';
+import { drive } from '../model/ride.js';
+import { SET } from '../model/settings.js';
+import { SPEED_TO_KMH, damp, game, keys, pad } from '../model/state.js';
+import { sound } from '../view/stage.js';
+import { pulseNitro, showGearChange, toast } from '../view/ui/hud.js';
+import { say } from './chatter.js';
+import { STORY } from '../model/story.js';
+import { autosave, checkpoint } from './saving.js';
+import { runClock } from './time.js';
+import { rumble } from './input.js';
+import { updateNeeds } from './needs.js';
+import { updateGesture } from './gestures.js';
+import { roadsideLimit } from './offroad.js';
+import { moveSolid } from './collide.js';
+import { gettingOn } from './parking.js';
+import { feelHit, hitPause } from './impact.js';
+import { rideRough } from './roughGround.js';
+import { medianAt, roadDamage } from '../model/regions.js';
+import { potholeHit } from '../model/potholes.js';
+import { CRASH_SPEED, startCrash, updateCrash } from './crash.js';
+
+const AUTOSAVE_SECONDS = 12;
+/** Share of the bottle: used and refilled per second, won by an overtake, needed to light it again. */
+const TOO_CLOSE = 0.75; // sideways room, in metres or so, that makes a driver angry
+const NITRO = { use: 0.24, refill: 0.045, overtake: 0.12, least: 0.12 };
+const GEAR_REFUSED = {
+  lowest: 'Pehla gear hai, is se neeche nahi.',
+  highest: 'Top gear mein hain.',
+  fast: 'Raftaar zyada hai. Pehle thora slow karein.',
+};
+const held = (...actions) => actions.some((action) => keys[action]);
+
+/** Keyboard and gamepad merged into one set of controls. */
+function readControls() {
+  const keyGas = held('go', 'boost');
+  const slide = held('slide') || pad.slide;
+  const gas = keyGas || pad.go > 0.1 || pad.boost;
+  const braking = held('brake') || slide || pad.brake > 0.1;
+  return {
+    throttle: gas ? (pad.go > 0.1 && !keyGas ? pad.go : 1) : 0,
+    brake: braking ? (pad.brake > 0.1 && !held('brake') ? pad.brake : 1) : 0,
+    steer: clamp((held('right') ? 1 : 0) - (held('left') ? 1 : 0) + pad.steer, -1, 1),
+    slide,
+    boost: (held('boost') || pad.boost) && game.boost > (game.boosting ? 0 : NITRO.least),
+  };
+}
+
+/** Tyre grip: less when wet, much less on snow. */
+function roadGrip() {
+  const snow = U.uSnow.value;
+  return 0.95 - U.uWet.value * (1 - snow) * 0.2 - snow * 0.42;
+}
+
+/** Thin air, an empty tank, hunger, cold and tiredness all cost power. */
+function enginePower() {
+  const { trip, here } = game;
+  if (trip.fuel <= 0) return 0;
+  const air = 1 - smooth(2600, 4300, here.el) * 0.28;
+  const rider =
+    1 -
+    smooth(0.8, 1, trip.fatigue) * 0.2 -
+    smooth(0.85, 1, trip.hunger) * 0.3 -
+    (trip.warm < 0.12 ? 0.15 : 0);
+  return air * rider * (0.75 + 0.25 * rider);
+}
+
+function rideBike(dt, controls) {
+  const { trip, motion, here, world, plan, bikeSpec, weather } = game;
+  const nodding = smooth(0.75, 1, trip.fatigue);
+  const result = drive(motion, trip, world, bikeSpec, plan.bike, dt, {
+    throttle: controls.throttle,
+    brake: controls.brake,
+    steer: controls.steer,
+    grip: roadGrip(),
+    topSpeed: bikeSpec.top / SPEED_TO_KMH,
+    slide: controls.slide,
+    boost: controls.boost,
+    steering: SET.steering,
+    manualGears: SET.gears === 'manual',
+    gearRequest: game.gearRequest,
+    power: enginePower(),
+    sensitivity: SET.steer / 100,
+    drift: Math.sin(weather.t * 0.7) * nodding * 1.6,
+    roughness:
+      smooth(3000, 3900, here.el) * 0.8 + (here.town > 0.1 ? 0.25 : 0) + roadDamage(world, trip.s) * 0.5,
+    edge: roadsideLimit(trip.s, Math.sign(trip.d) || 1),
+  });
+  game.gearRequest = 0;
+  game.throttle = motion.shiftTimer > 0 ? 0 : motion.throttle;
+  game.braking = motion.brake > 0.06;
+  if (motion.shiftRefused) {
+    toast(GEAR_REFUSED[motion.shiftRefused], 1200);
+    motion.shiftRefused = '';
+  }
+  if (motion.justShifted) {
+    motion.justShifted = false;
+    sound.gearChange(motion.shiftWay);
+    rumble(0.25, 120);
+    showGearChange();
+  }
+  return result;
+}
+
+// ---------- the road surface
+/** A pothole kicks the bike up and costs a little speed. */
+function hitPothole(from) {
+  const { trip, motion, world } = game;
+  const depth = trip.v > 2 ? potholeHit(world, from, trip.s, trip.d) : 0;
+  if (!depth) return;
+  const force = depth * smooth(2, 16, trip.v);
+  motion.pitchRate += force * 1.1;
+  motion.heaveRate -= force * 1.3;
+  motion.leanRate += (Math.random() - 0.5) * force * 1.6;
+  trip.v *= 1 - force * 0.09;
+  sound.thump(force * 0.6);
+  rumble(force * 0.8, 110);
+}
+
+const MEDIAN_ROOM = 0.62; // half the barrier and half the bike
+/** The barrier on GT Road cannot be crossed, only scraped along. before: side of the road a moment ago. */
+function scrapeMedian(before) {
+  const { trip, motion, world } = game;
+  if (!medianAt(world, trip.s)) return;
+  const side = Math.sign(before) || -1;
+  if (trip.d * side >= MEDIAN_ROOM) return;
+  trip.d = side * MEDIAN_ROOM;
+  const into = trip.v * Math.sin(Math.abs(motion.heading));
+  if (motion.heading * side < 0) motion.heading = side * 0.03;
+  if (into < 0.6 || game.hitCooldown > 0) return;
+  game.hitCooldown = 0.7;
+  trip.v *= 0.86;
+  feelHit(into / 10, side, { sparks: true });
+}
+
+// ---------- collisions
+function hitRoadside(result) {
+  const { trip } = game;
+  const side = Math.sign(trip.d) || 1;
+  const fast = trip.v > 9;
+  if (fast && result.hitWall && result.impact > CRASH_SPEED.wall) return startCrash('wall', -side);
+  if (result.impact > 2.2 && game.hitCooldown <= 0) {
+    game.hitCooldown = 1;
+    feelHit(result.impact / 9, -side, { sparks: result.hitWall });
+  }
+}
+
+/** from: where the bike was a moment ago. */
+function hitSolid(from) {
+  const { trip, motion } = game;
+  const hit = moveSolid(from, trip);
+  if (!hit) return;
+  const { kind, side } = hit;
+  const into = trip.v * hit.into;
+  const before = trip.v;
+  // a mostly head-on hit counts with your full speed, whatever the angle of the surface
+  if ((hit.into > 0.5 ? trip.v : into) > CRASH_SPEED.obstacle && kind !== 'person')
+    return startCrash(kind, side);
+  if (kind === 'person') {
+    if (trip.v > 3 && game.hitCooldown <= 0) say('person', 1800);
+  }
+  // straight into it: the bike stops dead. Along it: only that share of the speed is lost
+  trip.v = hit.into > 0.3 ? 0 : trip.v * (1 - hit.into);
+  // a glancing hit turns the bike along the thing, a head-on one leaves you facing it
+  if (motion.heading * side < 0 && hit.into < 0.7) motion.heading = lerp(motion.heading, side * 0.04, 0.5);
+  if (hit.into > 0.3) game.blocked = 0.3;
+  const lost = Math.max(into, before - trip.v); // whatever slows you down is also felt
+  if (lost < 0.5 || game.hitCooldown > 0) return;
+  game.hitCooldown = 0.45;
+  const soft = kind === 'person' || kind === 'animal' || kind === 'tree';
+  feelHit(lost / 9 + 0.12, side, { noise: soft ? 'soft' : 'bump', sparks: !soft && lost > 3 });
+}
+
+/** Bike and vehicle never share the same space, however slowly they meet. */
+function keepApart(vehicle) {
+  const { trip } = game;
+  const reach = vehicle.halfWidth + 0.36;
+  const length = vehicle.length / 2 + 0.96;
+  const [along, across] = [trip.s - vehicle.s, trip.d - vehicle.d];
+  if (Math.abs(across) >= reach || Math.abs(along) >= length) return;
+  const from = { s: trip.s, d: trip.d };
+  if (reach - Math.abs(across) < length - Math.abs(along) && Math.abs(across) > reach * 0.4)
+    trip.d = vehicle.d + (Math.sign(across) || 1) * reach;
+  else {
+    const way = Math.sign(along) || -1;
+    trip.s = vehicle.s + way * length;
+    const pace = vehicle.speed * vehicle.dir;
+    trip.v = Math.max(0, way < 0 ? Math.min(trip.v, pace) : Math.max(trip.v, pace));
+    if (way * vehicle.dir > 0) vehicle.speed = Math.min(vehicle.speed, Math.max(0, trip.v * vehicle.dir));
+  }
+  moveSolid(from, trip);
+}
+
+function hitTraffic(dt) {
+  const { trip, traffic, motion } = game;
+  const event = traffic.update(dt, trip);
+  if (event?.hit) {
+    const { vehicle, overlap } = event;
+    const side = Math.sign(trip.d - vehicle.d) || -1;
+    const closing = Math.abs(trip.v - vehicle.speed * vehicle.dir);
+    if (closing > CRASH_SPEED.vehicle && overlap > 0.3) {
+      keepApart(vehicle);
+      return startCrash('vehicle', side);
+    }
+    keepApart(vehicle);
+    if (game.hitCooldown > 0) return;
+    game.hitCooldown = 1.4;
+    if (closing < 1.5) return;
+    sound.horn(vehicle.big);
+    motion.heading = clamp(motion.heading + side * 0.1, -0.25, 0.25);
+    trip.v *= 0.6;
+    feelHit(closing / 9 + 0.2, side, { sparks: true });
+    say('bump', 2000);
+  } else if (event?.honk) {
+    sound.horn(event.vehicle.big);
+    if (trip.d > 0) say('wrongSide');
+  } else if (event?.whoosh && trip.v > 8) {
+    sound.passBy();
+    const { dir, speed, big } = event.vehicle;
+    if (dir < 0 || trip.v <= speed + 1) return;
+    game.boost = clamp(game.boost + NITRO.overtake);
+    pulseNitro();
+    // a clean overtake earns silence, only a rude one gets a remark
+    if (event.gap < TOO_CLOSE && trip.v > speed + 4) say(big ? 'cutBig' : 'cut', 2400, game.plan.bike);
+  }
+}
+
+// ---------- places
+function reachPlaces() {
+  const { trip, road } = game;
+  const place = road.stops.find(
+    (stop) => Math.abs(stop.s - trip.s) < 60 && !trip.seen.includes(stop.name) && STORY[stop.name],
+  );
+  if (place) {
+    trip.seen.push(place.name);
+    toast(`${place.name}. ${STORY[place.name]}`, 5500);
+    checkpoint(place.name);
+  }
+}
+
+function noticeOffRoad(dt, controls) {
+  const { trip } = game;
+  const distance = Math.abs(trip.d);
+  game.offRoad = smooth(HALF - 0.2, EDGE + 0.4, distance);
+  game.stuck = distance > HALF && trip.v < 1.5 && controls.throttle ? (game.stuck || 0) + dt : 0;
+  game.rumbleTimer = (game.rumbleTimer || 0) - dt;
+  if (game.offRoad > 0.5 && trip.v > 4 && game.rumbleTimer < 0) {
+    game.rumbleTimer = 0.12;
+    rumble(0.25, 110);
+  }
+}
+
+const WALK = { speed: 3, turn: 1.3, after: 0.2 };
+/** Feet on the ground: hold the brake to push the bike backwards, or steer to turn it away from something. */
+function walkBike(dt, controls) {
+  const { trip, motion } = game;
+  game.blocked = Math.max(0, (game.blocked || 0) - dt);
+  const back = trip.v < 0.05 && held('brake') && !controls.throttle;
+  game.standing = back ? (game.standing || 0) + dt : 0;
+  if (trip.v < 1 && (back || game.blocked))
+    motion.heading = clamp(motion.heading + controls.steer * WALK.turn * dt, -1, 1);
+  if (game.standing < WALK.after) return;
+  const from = { s: trip.s, d: trip.d };
+  trip.s -= Math.cos(motion.heading) * WALK.speed * dt;
+  trip.d -= Math.sin(motion.heading) * WALK.speed * dt;
+  const { limit } = roadsideLimit(trip.s, Math.sign(trip.d) || 1);
+  trip.d = clamp(trip.d, -Math.max(limit, Math.abs(from.d)), Math.max(limit, Math.abs(from.d)));
+  moveSolid(from, trip);
+}
+
+/** With friends the menu cannot stop time, so the bike brakes in a straight line and waits. */
+export function waitAtRoadside(dt) {
+  const { trip, motion, traffic } = game;
+  updateGesture(dt);
+  if (game.crash) {
+    updateCrash(dt);
+    traffic.update(dt, trip, true);
+    return;
+  }
+  game.leaving = null;
+  game.boosting = false;
+  game.throttle = 0;
+  game.braking = trip.v > 0.1;
+  trip.v = Math.max(0, trip.v - 14 * dt);
+  trip.s += trip.v * dt;
+  for (const part of ['heading', 'lean', 'steerAngle', 'pitch', 'heave', 'accel', 'brake', 'slip'])
+    motion[part] *= Math.exp(-dt * 5);
+  Object.assign(motion, { leanRate: 0, rpm: lerp(motion.rpm, 1300, damp(dt, 4)), gear: 1 });
+  traffic.update(dt, { ...trip, d: -20 });
+}
+
+const LONGEST_STEP = 1 / 60;
+/** Slow frames are split into short steps, so the bike rides the same on every computer. */
+export function simulate(dt) {
+  const steps = Math.max(1, Math.ceil(dt / LONGEST_STEP - 0.01));
+  for (let i = 0; i < steps && game.mode === 'ride'; i++) step(hitPause(dt / steps));
+}
+
+function step(dt) {
+  if (!game.room) runClock(dt); // in a room it runs in every mode, see together.js
+  updateGesture(dt);
+  game.hitCooldown -= dt;
+  game.lookBack = lerp(game.lookBack, held('back') ? 1 : 0, damp(dt, 8));
+  if (game.crash) {
+    game.boosting = false;
+    updateCrash(dt);
+    game.traffic.update(dt, game.trip, true);
+    return;
+  }
+  const controls = readControls();
+  const waiting = gettingOn(dt);
+  if (waiting) controls.boost = false;
+  if (controls.boost !== !!game.boosting) controls.boost ? sound.nitroStart() : sound.nitroEnd();
+  game.boosting = controls.boost;
+  game.boost = clamp(game.boost + (controls.boost ? -NITRO.use : NITRO.refill) * dt);
+
+  if (!waiting) {
+    const { s, d } = game.trip;
+    const result = rideBike(dt, controls);
+    scrapeMedian(d);
+    hitPothole(s);
+    hitRoadside(result);
+    if (!game.crash) hitSolid({ s, d });
+    if (!game.crash) walkBike(dt, controls);
+    rideRough(dt);
+  }
+  if (!game.crash) hitTraffic(dt);
+  noticeOffRoad(dt, controls);
+  updateNeeds(dt, { throttle: controls.throttle, boosting: controls.boost, offRoad: game.offRoad });
+  reachPlaces();
+
+  game.sinceSave += dt;
+  if (game.sinceSave > AUTOSAVE_SECONDS && !game.crash) {
+    game.sinceSave = 0;
+    autosave();
+  }
+}

@@ -1,0 +1,60 @@
+# Project guide
+
+## What it is
+
+A 3D motorbike trip from Rawalpindi to Skardu in the browser. You ride, refuel, eat, sleep and take photos. Friends can join with a room code.
+
+## What it is built with
+
+| Tool | What for | Where |
+| ---- | -------- | ----- |
+| JavaScript (ES modules) | everything, no framework | `src/`, `server/` |
+| [three.js](https://threejs.org) | 3D drawing with WebGL | `src/view/` |
+| [Vite](https://vite.dev) | dev server and build | `vite.config.js` |
+| [ws](https://github.com/websockets/ws) | WebSockets for multiplayer rooms | `server/rooms.js` |
+| Web Worker | builds the ground without freezing the game | `src/view/world/worker.js` |
+| Web Audio, speech | engine, horn, music, road chatter | `src/view/audio/` |
+| localStorage | saves and settings | `src/model/save.js`, `settings.js` |
+| OpenStreetMap, OSRM, AWS Terrain Tiles | real roads, rivers and heights | `public/data/`, made by `tools/` |
+
+## How it is organised
+
+Model, View, Controller, without a library:
+
+| Folder | Job | Examples |
+| ------ | --- | -------- |
+| `src/model/` | facts and rules, no drawing | `state` (the running trip), `world` (road and height maths), `regions` (the look and condition of each place), `potholes`, `ride` (bike physics), `save`, `settings`, `story` |
+| `src/controller/` | what happens, and when | `input`, `actions`, `simulation` (one step of riding), `traffic`, `crash`, `needs` (petrol, hunger), `stops`, `friends`, `together` |
+| `src/view/` | what you see and hear | `render`, `camera`, `ui/` (dials, menus, map), `world/` (road, streets, trees, weather), `vehicles/`, `engine/` (shaders, effects), `audio/` |
+| `src/net/` | messages between friends | `protocol`, `room` |
+| `server/` | multiplayer server | `rooms`, `start` (game and rooms on one port) |
+
+`src/main.js` starts the game and runs the frame loop.
+
+The split is by job, not strict: some controllers show a message through `view/ui/hud.js` directly.
+
+## One frame
+
+1. `input` reads keys and gamepad.
+2. `simulation` moves the bike, traffic and needs, and changes `state`.
+3. `render` draws `state`.
+4. In a room, `friends` sends your position to the others.
+
+## The road
+
+- `tools/baked/*-line.json` are the real road lines from Chakri Road to Skardu.
+- `node tools/route.mjs` turns them into the road, bridges and rivers of the game, `node tools/streets.mjs` into the streets on the map.
+- The world is 1:2.5 scale.
+- Everything built beside the road is solid: `world/solids.js` keeps the footprints, `controller/collide.js` tests the bike against them.
+- `src/model/regions.js` decides the building style, road damage, dust and median for every point.
+
+## Multiplayer
+
+Each player simulates their own bike and sends it many times a second. The server only passes messages on and stores nothing. A room holds four riders and lives until everyone leaves.
+
+## Parking and vehicles
+
+- `controller/impact.js` is what every hit feels like (jolt, shake, dust, sound). `controller/roughGround.js` kicks the bike about off the road.
+- `controller/parking.js` decides when you are close and slow enough to stop. The bike never parks itself.
+- `vehicles/carSpecs.js` holds the measurements, `cars.js` builds the bodies, `bicycle.js` the Sohrab, `riders.js` the people on them, `parts.js` wheels and plates.
+- People have no faces: plain, wrapped or helmeted heads only.

@@ -1,0 +1,97 @@
+// Falling off and getting back up
+import { clamp, LANE } from '../model/world.js';
+import { newMotion } from '../model/ride.js';
+import { game, orbit } from '../model/state.js';
+import { post, sound } from '../view/stage.js';
+import { toast } from '../view/ui/hud.js';
+import { fadeThrough, passHours } from './time.js';
+import { feelHit } from './impact.js';
+import { roadsideLimit } from './offroad.js';
+import { moveSolid } from './collide.js';
+import { say } from './chatter.js';
+
+/**
+ * Speed into something (world units per second) above which you fall: about 60 km/h. Slower than that the
+ * bike just stops. For railings this is only the sideways part of your speed.
+ */
+export const CRASH_SPEED = { wall: 12, vehicle: 23, obstacle: 23 };
+const LIE_STILL = 3.4; // seconds until the rider is standing again
+const SHOUT_AFTER = 1.1; // seconds until the driver you hit finds words
+const SOFT = ['tree', 'animal', 'stall'];
+const MESSAGES = {
+  wall: 'Deewar apni jagah pe thi, jani. Aap nahi the.',
+  vehicle: 'Hadi pasli salamat? Chalo, kick maaro!',
+  tree: 'Darakht 1, aap 0.',
+  rock: 'Pathar ne panga jeet liya.',
+  pole: 'WAPDA ka khamba tha, yaar!',
+  stall: 'Rehri wale chacha ka hisaab baaqi hai.',
+  animal: 'Bakri ne bhi side nahi di.',
+};
+
+export function startCrash(kind, side = Math.random() < 0.5 ? -1 : 1) {
+  if (game.crash) return;
+  const { trip, motion } = game;
+  game.crash = {
+    kind,
+    side,
+    time: 0,
+    impact: trip.v,
+    speed: trip.v * (kind === 'vehicle' ? 0.45 : kind === 'wall' ? 0.6 : 0.2),
+    heading: clamp(motion.heading, -0.4, 0.4),
+    recovering: false,
+  };
+  game.gesture = null;
+  const soft = SOFT.includes(kind);
+  feelHit(1, side, { noise: null, sparks: !soft });
+  sound.crash(kind === 'vehicle' ? kind : soft ? 'soft' : 'hard', clamp(trip.v / 20, 0.55, 1));
+}
+
+/** Bike and rider slide to a stop, the rider gets up and picks the bike up where it lies. */
+export function updateCrash(dt) {
+  const { crash, trip } = game;
+  if (crash.kind === 'vehicle' && crash.time < SHOUT_AFTER && crash.time + dt >= SHOUT_AFTER)
+    say('crash', 2300);
+  crash.time += dt;
+  crash.speed = Math.max(0, crash.speed - 8.5 * dt);
+  trip.v = crash.speed;
+  const from = { s: trip.s, d: trip.d };
+  trip.s = clamp(trip.s + Math.cos(crash.heading) * crash.speed * dt, 20, game.world.len - 20);
+  trip.d += Math.sin(crash.heading) * crash.speed * dt;
+  const { limit } = roadsideLimit(trip.s, Math.sign(trip.d) || 1);
+  trip.d = clamp(trip.d, -limit, limit);
+  if (moveSolid(from, trip)) crash.speed *= 0.3;
+  if (crash.time > LIE_STILL && !crash.recovering) {
+    crash.recovering = true;
+    const { kind } = crash;
+    fadeThrough(() => {
+      if (!game.crash) return;
+      trip.fatigue = clamp(trip.fatigue + 0.05);
+      passHours(0.15);
+      getBackOn(trip.d, crash.heading);
+      toast(MESSAGES[kind] || 'Kapray jhaaro, scene on hai.', 3000);
+    });
+  }
+}
+
+function getBackOn(d, heading) {
+  const { trip, traffic } = game;
+  game.crash = null;
+  game.stuck = 0;
+  game.hitCooldown = 1.5;
+  trip.d = d;
+  trip.v = 0;
+  game.motion = Object.assign(newMotion(), { heading });
+  game.cameraCut = true;
+  Object.assign(orbit, { yaw: 0, pitch: 0 });
+  post.sp.cut = true;
+  traffic.clearAround(trip.s, 30);
+}
+
+/** The use key: picks the bike up after a fall, or brings a stuck bike back to its lane. */
+export function getUnstuck() {
+  if (game.leaving || game.crash?.recovering) return;
+  if (game.crash && game.crash.time < 0.8) return;
+  game.fade = 1;
+  if (game.crash) getBackOn(game.trip.d, game.crash.heading);
+  else getBackOn(-LANE, 0);
+}

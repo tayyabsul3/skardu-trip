@@ -1,0 +1,361 @@
+// Starts the game: builds the world, then runs the frame loop
+import * as THREE from 'three';
+import { World, loadData, clamp, lerp, movedDistance, LANE } from './model/world.js';
+import { U, makeTextures, demTexture } from './view/engine/gfx.js';
+import { Terrain } from './view/world/terrain.js';
+import { Road } from './view/world/road.js';
+import { Weather, Puffs } from './view/world/weather.js';
+import { Birds } from './view/world/birds.js';
+import { Campsite, FuelHose } from './view/world/stopProps.js';
+import { TripMap } from './view/ui/map.js';
+import { makeBike, BIKES } from './view/vehicles/bike.js';
+import { Traffic } from './controller/traffic.js';
+import { newMotion } from './model/ride.js';
+import { album, saves } from './model/save.js';
+import { SET } from './model/settings.js';
+import { $, game, now, quality, query, setGame } from './model/state.js';
+import * as stage from './view/stage.js';
+import { render } from './view/render.js';
+import { simulate, waitAtRoadside } from './controller/simulation.js';
+import { drawProfile, isLoading, showLoading, toast, updateHud } from './view/ui/hud.js';
+import { readCode } from './net/protocol.js';
+import { checkpoint } from './controller/saving.js';
+import { fail, frameClock, menu, planTrip, startRiding } from './controller/screens.js';
+import { updateTogether } from './controller/together.js';
+import { friendSpots, joinRoom, shareMyRide, startNearFriends, wasInRoom } from './controller/friends.js';
+import { updatePump } from './controller/stops.js';
+import { updateGesture } from './controller/gestures.js';
+import { pollGamepad } from './controller/input.js';
+import { testTools } from './controller/testTools.js';
+import { STORY } from './model/story.js';
+import { VIEWS } from './view/camera.js';
+
+const HUD_INTERVAL = 0.12;
+const MAP = 4; // 4: the real line all the way, twice as long. Saves from older maps are moved along, see movedDistance()
+
+// ---------- building a trip
+function newTrip(plan, bikeSpec) {
+  return {
+    map: MAP,
+    s: 40, // distance along the road
+    d: -LANE, // sideways from the centre line, left is negative
+    v: 0,
+    hour: plan.hour,
+    day: 1,
+    month: plan.month,
+    fuel: bikeSpec.tank,
+    warm: 1,
+    hunger: 0.1,
+    fatigue: 0.05,
+    cash: 25000,
+    snacks: plan.pack.includes('snacks') ? 4 : 0,
+    jerry: plan.pack.includes('jerry') ? 1 : 0,
+    cups: plan.pack.includes('thermos') ? 3 : 0,
+    seen: ['Chakri Road'],
+    wx: plan.month === 6 ? 'fair' : 'clear',
+  };
+}
+
+/** Older saves had one "energy" meter instead of hunger and fatigue. */
+function upgradeTrip(trip, world) {
+  if (trip.map !== MAP) {
+    trip.s = movedDistance(world, trip.s, trip.map);
+    trip.d = -LANE;
+    trip.map = MAP;
+  }
+  const tiredness = clamp((1 - (trip.energy ?? 0.9)) * 0.7);
+  if (!Number.isFinite(trip.warm)) trip.warm = 1;
+  if (!Number.isFinite(trip.hunger)) trip.hunger = tiredness;
+  if (!Number.isFinite(trip.fatigue)) trip.fatigue = tiredness;
+  trip.snacks ??= 0;
+  delete trip.energy;
+  return trip;
+}
+
+function applyTestLink(world, trip, weather) {
+  if (query.has('km')) {
+    const km = +query.get('km');
+    let i = 0;
+    while (i < world.n - 2 && world.r.km[i] < km) i++;
+    trip.s = i * world.step;
+  }
+  if (query.has('hour')) trip.hour = +query.get('hour');
+  weather.set(query.get('wx') || trip.wx, true);
+  weather.fixed = query.has('wx');
+  weather.auto = !weather.fixed;
+}
+
+/** Wait until the ground around the start is ready. */
+function buildSurroundings() {
+  const { terrain, road, trip, here } = game;
+  const started = performance.now();
+  return new Promise((resolve, reject) => {
+    const step = () => {
+      if (terrain.err) return reject(new Error(terrain.err));
+      terrain.update(here);
+      road.update(trip.s, 40);
+      const left = terrain.ready < 3 ? 99 : (terrain.missing ?? 99);
+      showLoading('Raising the Karakoram…', 0.45 + 0.5 * clamp(1 - left / 130));
+      const done = terrain.ready === 3 && left < 6 && terrain.frame > 60 && !road.job;
+      if (done || performance.now() - started > 25000) resolve();
+      else setTimeout(step, 12);
+    };
+    step();
+  });
+}
+
+/** room: the friends' room for a new ride. Saved rides find theirs again by themselves. */
+async function begin(plan, save, { asTitle = false, room = null } = {}) {
+  $('#plan').hidden = true;
+  showLoading('Unfolding the real map…', 0.12);
+  stage.sound.start();
+  const world = new World(await loadData(plan.route));
+  showLoading('Growing deodar forests…', 0.35);
+  await new Promise((resolve) => setTimeout(resolve, 30));
+  if (!U.uGround.value) makeTextures(stage.renderer.capabilities.getMaxAnisotropy());
+  demTexture(world);
+  stage.resize();
+
+  const { scene, renderer } = stage;
+  const bikeSpec = BIKES[plan.bike];
+  const trip = upgradeTrip(save?.st || newTrip(plan, bikeSpec), world);
+  const friend = room && startNearFriends(room, trip);
+  const road = new Road(scene, world);
+  const bike = makeBike(plan.bike, plan.tint, plan.pack);
+  scene.add(bike.root);
+  const headlamp = new THREE.SpotLight('#ffe3b5', 0, 120, 0.42, 1, 1.1);
+  const stopLamp = new THREE.PointLight('#ffb765', 0, 26, 1.6);
+  scene.add(headlamp, headlamp.target, stopLamp);
+
+  setGame({
+    id: save?.id && save.id !== 'old' ? save.id : 't' + Date.now(),
+    plan,
+    trip,
+    bikeSpec,
+    room,
+    mode: asTitle ? 'title' : 'ride',
+    // the world
+    world,
+    road,
+    terrain: new Terrain(scene, plan.route, quality, world),
+    weather: new Weather(scene, renderer),
+    traffic: new Traffic(scene, world, road),
+    particles: new Puffs(scene),
+    smoke: new Puffs(scene, 90),
+    birds: new Birds(scene),
+    campsite: new Campsite(scene, world),
+    fuelHose: new FuelHose(scene, world),
+    map: new TripMap(world, road),
+    here: {}, // road point under the bike, filled by world.at()
+    river: null,
+    // the bike
+    bike,
+    motion: newMotion(),
+    headlamp,
+    stopLamp,
+    forward: new THREE.Vector3(),
+    velocity: new THREE.Vector3(),
+    throttle: 0,
+    braking: false,
+    boost: 1,
+    gearRequest: 0,
+    hitCooldown: 0,
+    offRoad: 0,
+    // camera and picture
+    view: SET.view in VIEWS ? SET.view : 0,
+    lookBack: 0,
+    cameraPosition: new THREE.Vector3(),
+    cameraTarget: new THREE.Vector3(),
+    cameraCut: true,
+    fade: 1,
+    sunCheck: 0,
+    sunlight: 1,
+    eyeExposure: 1,
+    dustDebt: 0,
+    // what is happening right now
+    stop: null,
+    leaving: null,
+    gesture: null,
+    crash: null,
+    warned: {},
+    sinceSave: 0,
+    photos: [],
+    thumbnail: save?.thumb || null,
+  });
+  game.weather.thunder = (delay) => stage.sound.thunder(delay);
+  game.map.friends = friendSpots;
+  game.map.speed = () => game.trip.v;
+  applyTestLink(world, game.trip, game.weather);
+  album.load(game.id).then((photos) => {
+    if (!game.photos.length) game.photos = photos;
+  });
+  drawProfile();
+  world.at(game.trip.s, game.trip.d, game.here);
+  await buildSurroundings();
+
+  stage.applySettings('all');
+  stage.post.sp.cut = true;
+  $('#load').classList.add('off');
+  if (asTitle) return menu.open('title');
+  if (save) return startRiding('Chalo, phir se sarak par.');
+  startRiding(friend ? `${friend.name} ke saath safar shuru.` : STORY['Chakri Road']);
+  checkpoint(trip.s < 100 ? 'Chakri Road' : 'Joined the ride');
+}
+
+// ---------- frame loop
+const pacing = { average: 0.016, frames: 0, trial: null, fixed: false, calm: 0 };
+
+/** Lowers the resolution when frames are slow, but only keeps the change if it really helped. */
+function adaptResolution(frameTime) {
+  if (!SET.auto || frameTime > 0.5 || document.visibilityState !== 'visible') return;
+  pacing.average = lerp(pacing.average, frameTime, 0.04);
+  if (++pacing.frames < 80) return;
+  pacing.frames = 0;
+  const { average, trial } = pacing;
+  const best = stage.fullPixelRatio();
+  if (trial) {
+    if (average > trial.average * 0.93) {
+      quality.pixelRatio = trial.pixelRatio;
+      pacing.fixed = true;
+      stage.resize();
+    }
+    pacing.trial = null;
+  } else if (average > 0.0215 && quality.pixelRatio > 0.8 && !pacing.fixed) {
+    pacing.trial = { pixelRatio: quality.pixelRatio, average };
+    quality.pixelRatio = Math.max(0.8, quality.pixelRatio * (average > 0.03 ? 0.8 : 0.9));
+    pacing.frames = -40;
+    stage.resize();
+  } else if (average < 0.0172 && quality.pixelRatio < best * 0.97 && ++pacing.calm > 6) {
+    pacing.calm = 0;
+    quality.pixelRatio = Math.min(best, quality.pixelRatio * 1.08);
+    stage.resize();
+  }
+}
+
+const SILENCE = { engine: false, throttle: 0, rpm: 1200, speed: 0, wind: 0, rain: 0, river: 0, gravel: 0 };
+const MAP_INTERVAL = 0.5;
+let sinceHud = 0;
+let sinceMap = 0;
+
+function frame() {
+  requestAnimationFrame(frame);
+  const time = now();
+  const frameTime = time - frameClock.last;
+  frameClock.last = time;
+  if (!game || game.onHold || isLoading()) return;
+
+  const dt = Math.min(frameTime, 0.05);
+  pollGamepad(dt);
+  if (game.mode === 'menu' && !game.room) {
+    stage.sound.bikeHorn(false);
+    return stage.sound.update(SILENCE);
+  }
+
+  advance(dt);
+  render(dt);
+  shareMyRide(dt);
+  sinceMap += dt;
+  if (game.room && !$('#map').hidden && sinceMap > MAP_INTERVAL) {
+    sinceMap = 0;
+    game.map.redraw(); // friends keep moving while you look at the map
+  }
+  sinceHud += dt;
+  if (game.mode !== 'title' && sinceHud > HUD_INTERVAL) {
+    sinceHud = 0;
+    updateHud();
+  }
+  adaptResolution(frameTime);
+}
+
+function advance(dt) {
+  updateTogether(dt);
+  if (game.mode === 'ride') return simulate(dt);
+  if (game.mode === 'photo' && !game.room) return;
+  const cameFrom = { menu: game.modeBeforeMenu, photo: game.photoFrom }[game.mode];
+  if (cameFrom && cameFrom !== 'stop') return waitAtRoadside(dt);
+  game.traffic.update(dt, { ...game.trip, d: -20 }); // parked well off the road
+  if (game.mode === 'stop') {
+    updateGesture(dt);
+    updatePump(dt);
+  }
+}
+
+// ---------- start
+/** With no save, the title shows a Kunhar valley sunrise. */
+const TITLE_SCENE = {
+  o: {
+    month: 6,
+    route: 'babusar',
+    bike: 'cg125',
+    tint: '#a80f14',
+    pack: ['jacket', 'thermos', 'tools', 'tent'],
+    hour: 6.6,
+  },
+  st: {
+    s: 22254,
+    d: -LANE,
+    v: 0,
+    hour: 6.62,
+    day: 1,
+    month: 6,
+    fuel: 9,
+    warm: 1,
+    hunger: 0.1,
+    fatigue: 0,
+    cash: 25000,
+    jerry: 0,
+    cups: 3,
+    snacks: 0,
+    seen: [],
+    wx: 'clear',
+  },
+};
+
+async function showTitle(lastRide) {
+  const scene = lastRide || TITLE_SCENE;
+  await begin(scene.o, scene, { asTitle: true });
+  game.isLastRide = !!lastRide;
+}
+
+/** A new ride with friends. Without the room there is no ride, so fall back to the title. */
+async function beginWithFriends(plan, create, lastRide) {
+  showLoading('Finding your friends…', 0.05);
+  let room;
+  try {
+    room = await joinRoom(plan, create);
+  } catch (error) {
+    await showTitle(lastRide);
+    return toast(error.message, 8000);
+  }
+  Object.assign(plan, room.trip);
+  await begin(plan, null, { room });
+}
+
+async function start() {
+  stage.applySettings();
+  stage.resize();
+  const pending = saves.pending();
+  const lastRide = saves.auto();
+  const code = readCode(query.get('room') || '');
+  if (pending?.fresh && pending.o.room) await beginWithFriends(pending.o, pending.create, lastRide);
+  else if (pending) await begin(pending.o, pending.fresh ? null : pending);
+  else if (code && wasInRoom(code) && lastRide?.o.room === code) await begin(lastRide.o, lastRide);
+  else if (code) {
+    await showTitle(lastRide);
+    planTrip({ code });
+  } else if (query.has('km'))
+    await begin({
+      month: +(query.get('month') || 6),
+      route: query.get('route') || 'babusar',
+      bike: query.get('bike') || 'cg125',
+      pack: ['jacket', 'thermos', 'tools', 'tent', 'snacks'],
+      hour: 8,
+    });
+  else {
+    await showTitle(lastRide);
+  }
+  frame();
+}
+
+window.__game = testTools(advance);
+start().catch(fail);

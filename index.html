@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Skardu Trip</title>
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23214a4e'/><path d='M3 25 12 9l5 8 3-5 9 13z' fill='%23f1e6cf'/></svg>"
+    />
+    <link rel="stylesheet" href="./src/style.css" />
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <div id="hud" hidden>
+      <div id="place"><b></b><span></span></div>
+      <div id="trip">
+        <canvas id="prof" width="640" height="150"></canvas>
+        <div class="row"><span id="left"></span><span id="alt"></span></div>
+      </div>
+      <div id="speed">
+        <b>0</b><i>km/h</i>
+        <div id="tach">
+          <strong id="gear">N</strong>
+          <div id="rpm"><i></i></div>
+          <div id="bst"><i id="burst"></i></div>
+        </div>
+        <div id="gears">
+          <button id="gearUp" type="button" tabindex="-1" data-act="gearUp" aria-label="Gear up">
+            <kbd></kbd> Up
+          </button>
+          <button id="gearDown" type="button" tabindex="-1" data-act="gearDn" aria-label="Gear down">
+            <kbd></kbd> Down
+          </button>
+        </div>
+      </div>
+      <div id="bars"></div>
+      <div id="sky"></div>
+      <canvas id="mini" width="336" height="336"></canvas>
+      <div id="cp"></div>
+      <div id="riders"></div>
+      <div id="tags"></div>
+      <div id="prompt"></div>
+      <div id="keys">
+        <button type="button" tabindex="-1" data-act="controls">Keys <kbd>/</kbd></button>
+        <div></div>
+      </div>
+    </div>
+    <div id="sound">
+      <button id="musicSwitch" type="button" aria-label="Music">
+        <svg viewBox="0 0 24 24">
+          <path d="M9 17.500V6l10-2v11.500" />
+          <circle cx="6.500" cy="17.500" r="2.500" />
+          <circle cx="16.500" cy="15.500" r="2.500" />
+          <path class="slash" d="M4 4l16 16" />
+        </svg>
+      </button>
+      <button id="effectsSwitch" type="button" aria-label="Sound effects">
+        <svg viewBox="0 0 24 24">
+          <path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4z" />
+          <path d="M15 9a4 4 0 0 1 0 6M17.500 6.500a8 8 0 0 1 0 11" />
+          <path class="slash" d="M4 4l16 16" />
+        </svg>
+      </button>
+      <button id="fullSwitch" type="button" tabindex="-1" aria-label="Full screen" title="Full screen: Enter">
+        <svg viewBox="0 0 24 24">
+          <path class="grow" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" />
+          <path class="shrink" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" />
+        </svg>
+      </button>
+    </div>
+    <div id="toast"></div>
+    <div id="stop" class="panel" hidden></div>
+    <div id="card" hidden></div>
+    <div id="photo" hidden>
+      <span>Drag to look · Scroll to zoom · <kbd>Space</kbd> take photo · <kbd>P</kbd> done</span>
+    </div>
+    <div id="flash"></div>
+    <main id="plan" hidden></main>
+    <div id="map" hidden></div>
+    <div id="menu" class="cover" hidden></div>
+    <div id="load">
+      <p>Loading the mountains…</p>
+      <div><i></i></div>
+    </div>
+    <script type="module" src="./src/main.js"></script>
+  </body>
+</html>

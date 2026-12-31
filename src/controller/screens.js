@@ -1,0 +1,119 @@
+// Title screen, pause menu, trip map and trip planner
+import { Menu } from '../view/ui/menu.js';
+import { planner } from '../view/ui/planner.js';
+import { saves } from '../model/save.js';
+import { hush } from '../view/audio/voices.js';
+import { $, game, keys, now, orbit, query } from '../model/state.js';
+import { applySettings, camera, post, sound } from '../view/stage.js';
+import { render } from '../view/render.js';
+import { formatDistance, isLoading, showKeyHints, showLoading, toast } from '../view/ui/hud.js';
+import { autosave, makeSave, takeThumbnail } from './saving.js';
+import { togglePhotoMode } from './photo.js';
+import { drawStopPanel } from './stops.js';
+import { copyInvite, leaveRoom, rejoinRoom, roomSummary } from './friends.js';
+import { lookAtRoom } from '../net/room.js';
+
+export const frameClock = { last: 0 };
+const restartClock = () => (frameClock.last = now());
+
+export function fail(error) {
+  console.error(error);
+  showLoading('Could not start: ' + error.message, 0);
+}
+
+/** From loading or the main menu into the saddle. */
+export function startRiding(message) {
+  game.mode = 'ride';
+  game.cameraCut = true;
+  game.fade = 1;
+  Object.assign(orbit, { yaw: 0, pitch: 0, zoom: 1 });
+  camera.clearViewOffset();
+  post.sp.cut = true;
+  menu.close();
+  $('#hud').hidden = false;
+  restartClock();
+  showKeyHints();
+  toast(message, 6000);
+  rejoinRoom();
+}
+
+export function pause(view = 'menu') {
+  if (!game || game.mode === 'title' || game.stop?.name === 'Skardu') return;
+  if (game.mode !== 'menu') {
+    if (game.mode === 'photo') togglePhotoMode();
+    game.modeBeforeMenu = game.mode;
+    game.afterRender = null;
+    $('#stop').hidden = true;
+    for (const action in keys) keys[action] = false;
+    render(1e-4);
+    takeThumbnail();
+    autosave();
+    game.mode = 'menu';
+    hush();
+  }
+  if (view === 'map') {
+    menu.close();
+    game.map.open($('#map'), { id: game.id, p: game.here }, resume);
+    return;
+  }
+  $('#map').hidden = true;
+  menu.open('pause');
+}
+
+export function resume() {
+  menu.close();
+  $('#map').hidden = true;
+  game.mode = game.modeBeforeMenu;
+  restartClock();
+  if (game.mode === 'stop' && game.stop) drawStopPanel();
+}
+
+/** friends: { code } to plan a ride with others. The code is empty when starting a new room. */
+export function planTrip(friends) {
+  menu.close();
+  game.onHold = true;
+  const start = (plan, create) => saves.load({ o: plan, fresh: true, create });
+  const back = () => {
+    game.onHold = false;
+    restartClock();
+    menu.open('title');
+  };
+  planner($('#plan'), start, back, friends && { ...friends, look: lookAtRoom }).catch(fail);
+}
+
+function continueTrip() {
+  const save = saves.auto();
+  if (!save) return;
+  if (game.isLastRide) startRiding('Chalo, phir se sarak par.');
+  else saves.load(save);
+}
+
+function quitToTitle() {
+  autosave();
+  const testing = query.has('km') || query.has('test');
+  location.href = location.pathname + (testing ? '?test' : '');
+}
+
+export const menu = new Menu($('#menu'), {
+  tick: () => sound.menuTick(),
+  auto: () => saves.auto(),
+  any: () => saves.any(),
+  id: () => game?.id,
+  make: () => makeSave(),
+  where: () => `${$('#place b').textContent}, ${formatDistance(game.here.km)} done`,
+  busy: () => !$('#map').hidden || isLoading(),
+  apply: applySettings,
+  resume,
+  map: () => pause('map'),
+  quit: quitToTitle,
+  new: () => planTrip(),
+  friends: () => planTrip({ code: '' }),
+  room: () => game?.room?.code,
+  roomSummary,
+  invite: copyInvite,
+  leaveRoom,
+  continue: continueTrip,
+});
+
+/** Redraw the settings page after a value was changed from outside the menu. */
+export const refreshMenu = () => menu.refresh();

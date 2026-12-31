@@ -1,0 +1,167 @@
+// The connection to a room of friends
+import { ROOM_PATH, cleanRider, cleanWorld, isState, isTraffic, unpackState } from './protocol.js';
+
+const TIMEOUT = 8000;
+const SNAPSHOTS = 30; // updates kept for each friend
+const JOINED_ELSEWHERE = 4001;
+const REASONS = {
+  'no-room': 'No room with this code. Ask your friend to open the game first.',
+  full: 'This room is full. Four riders is the limit.',
+  'other-road': 'This room is riding the other road.',
+  busy: 'Too many rooms are open. Try again later.',
+  offline: 'The room server did not answer.',
+};
+const failure = (reason) => new Error(REASONS[reason] || REASONS.offline);
+const openSocket = () =>
+  new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${ROOM_PATH}`);
+const seconds = () => performance.now() / 1000;
+
+/** Who is in a room and where they are going: { trip, names, full }. */
+export function lookAtRoom(code) {
+  return new Promise((resolve, reject) => {
+    const socket = openSocket();
+    const timer = setTimeout(() => finish(reject, failure('offline')), TIMEOUT);
+    function finish(settle, value) {
+      clearTimeout(timer);
+      settle(value);
+      socket.close();
+    }
+    socket.onopen = () => socket.send(JSON.stringify({ t: 'look', code }));
+    socket.onerror = socket.onclose = () => finish(reject, failure('offline'));
+    socket.onmessage = ({ data }) => {
+      const message = JSON.parse(data);
+      if (message.t === 'room') finish(resolve, message);
+      else finish(reject, failure(message.reason));
+    };
+  });
+}
+
+export class Room {
+  /**
+   * me: { name, bike, tint, pack }, trip: { route, month, hour }.
+   * create: open the room if it is not there yet.
+   * on: { joined(rider), left(rider), lost(), back(), world(world, rider), traffic(list, rider) }
+   */
+  constructor({ code, me, trip, create, on }) {
+    Object.assign(this, { code, me, trip, create, on });
+    this.key = [...crypto.getRandomValues(new Uint8Array(12))].map((n) => n.toString(16)).join('');
+    /** Friends by id. `states` holds their latest updates, oldest first. */
+    this.riders = new Map();
+    this.slot = 0;
+    this.urls = [];
+    this.online = false;
+    this.closed = false;
+    this.retry = 1;
+  }
+
+  /** Resolves once inside. After that, lost connections are repaired in the background. */
+  join() {
+    return new Promise((resolve, reject) => {
+      const socket = (this.socket = openSocket());
+      const fail = (reason) => {
+        clearTimeout(timer);
+        socket.onclose = null;
+        socket.close();
+        reject(Object.assign(failure(reason), { reason }));
+      };
+      const timer = setTimeout(() => fail('offline'), TIMEOUT);
+      socket.onopen = () => {
+        const { code, me, trip, create, key } = this;
+        this.send({ t: 'join', code, rider: me, trip, create, key });
+      };
+      socket.onclose = () => fail('offline');
+      socket.onmessage = ({ data }) => {
+        const message = JSON.parse(data);
+        if (message.t === 'error') return fail(message.reason);
+        if (message.t !== 'welcome') return;
+        clearTimeout(timer);
+        this.enter(message);
+        socket.onmessage = (event) => this.receive(JSON.parse(event.data));
+        socket.onclose = (event) => this.dropped(event.code);
+        resolve(this);
+      };
+    });
+  }
+
+  enter({ id, slot, trip, riders, urls }) {
+    Object.assign(this, { id, slot, trip, urls, online: true, retry: 1 });
+    this.create = true; // if the server restarts, whoever returns first opens the room again
+    this.riders.clear();
+    for (const rider of riders) this.add(rider);
+  }
+
+  add({ id, slot, state, ...info }) {
+    const rider = { id, slot, ...cleanRider(info), states: [], offset: Infinity, heard: 0 };
+    this.riders.set(id, rider);
+    if (state) this.addState(rider, state);
+    return rider;
+  }
+
+  addState(rider, list) {
+    if (!isState(list)) return;
+    const state = unpackState(list);
+    rider.heard = seconds();
+    // the quickest update tells how far apart the two clocks are; the rest arrived late
+    rider.offset = Math.min(rider.offset + 0.001, seconds() - state.time);
+    rider.states.push(state);
+    if (rider.states.length > SNAPSHOTS) rider.states.shift();
+  }
+
+  receive(message) {
+    const rider = this.riders.get(message.id);
+    if (message.t === 'state' && rider) this.addState(rider, message.state);
+    else if (message.t === 'world' && rider) {
+      const world = cleanWorld(message.world);
+      if (world) this.on.world(world, rider);
+    } else if (message.t === 'traffic' && rider && isTraffic(message.list))
+      this.on.traffic(message.list, rider);
+    else if (message.t === 'joined') this.on.joined(this.add(message.rider));
+    else if (message.t === 'left' && rider) {
+      this.riders.delete(rider.id);
+      this.on.left(rider);
+    }
+  }
+
+  dropped(code) {
+    this.online = false;
+    this.riders.clear();
+    if (this.closed || code === JOINED_ELSEWHERE) return;
+    this.on.lost();
+    this.reconnect();
+  }
+
+  reconnect() {
+    setTimeout(async () => {
+      if (this.closed) return;
+      try {
+        await this.join();
+        if (this.closed) return this.socket.close();
+        this.on.back();
+      } catch {
+        this.retry = Math.min(this.retry * 1.6, 10);
+        this.reconnect();
+      }
+    }, this.retry * 1000);
+  }
+
+  send(message) {
+    if (this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
+  }
+
+  leave() {
+    this.closed = true;
+    this.online = false;
+    this.riders.clear();
+    this.socket.close();
+  }
+
+  /** The link to share. On localhost it uses the computer's Wi-Fi address, if the game is open to it. */
+  get link() {
+    const local = ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
+    const base = local && this.urls[0] ? this.urls[0] : location.origin + location.pathname;
+    return `${base}?room=${this.code}`;
+  }
+  get linkIsLocal() {
+    return /\/\/(localhost|127\.0\.0\.1|\[::1\])[:/]/.test(this.link);
+  }
+}

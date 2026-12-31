@@ -1,0 +1,175 @@
+// Kit collects simple coloured shapes and builds them as one mesh per material
+import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { chamfer } from '../vehicles/hard.js';
+import { footprint } from '../world/solids.js';
+import { BOARD_ROWS } from '../world/signs.js';
+
+/** A flat patch of light on the ground. */
+export const poolGeo = (width, depth, color, strength) => {
+  const geometry = new THREE.PlaneGeometry(width, depth).rotateX(-Math.PI / 2);
+  const glow = new THREE.Color(color).multiplyScalar(strength);
+  geometry.setAttribute(
+    'color',
+    new THREE.Float32BufferAttribute(
+      [0, 1, 2, 3].flatMap(() => [glow.r, glow.g, glow.b]),
+      3,
+    ),
+  );
+  return geometry;
+};
+const DUST = new THREE.Color(1.04, 1, 0.92);
+export class Kit {
+  // accumulates primitives with vertex colours into one mesh
+  constructor(bevel = 0.035) {
+    this.b = {};
+    this.bev = bevel;
+    /** 0-1: how far colours fade towards the grey of cement and dust. */
+    this.fade = 0;
+    /** Set to a list to write down what a bike can run into. solidKind: see KINDS in solids.js */
+    this.solids = null;
+    this.solidKind = 0;
+  }
+  add(source, color, matrix, glow = 0) {
+    if (this.solids) footprint(this.solids, source, matrix, this.solidKind);
+    const geometry = source.index ? source.toNonIndexed() : source.clone();
+    geometry.deleteAttribute('uv');
+    if (geometry.attributes.uv1) geometry.deleteAttribute('uv1');
+    const tint = new THREE.Color(color);
+    if (this.fade && (!glow || glow === 'g')) {
+      const light = tint.r * 0.3 + tint.g * 0.55 + tint.b * 0.15;
+      tint.lerp(DUST.clone().multiplyScalar(light * 0.94), this.fade);
+    }
+    const count = geometry.attributes.position.count;
+    const colors = new Float32Array(count * 3);
+    for (let i = 0; i < count; i++) {
+      colors[i * 3] = tint.r;
+      colors[i * 3 + 1] = tint.g;
+      colors[i * 3 + 2] = tint.b;
+    }
+    geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+    geometry.applyMatrix4(matrix);
+    const bucket = glow === 1 ? 'e' : glow || 'g';
+    (this.b[bucket] ||= []).push(geometry);
+  }
+  box(width, height, depth, color, base, x = 0, y = 0, z = 0, turnY = 0, glow = 0, turnX = 0, turnZ = 0) {
+    if (Math.min(width, height, depth) > 0.09 && this.bev)
+      return this.add(
+        chamfer(width, height, depth, this.bev),
+        color,
+        base
+          .clone()
+          .multiply(
+            new THREE.Matrix4()
+              .makeRotationFromEuler(new THREE.Euler(turnX, turnY, turnZ))
+              .setPosition(x, y, z),
+          ),
+        glow,
+      );
+    this.add(
+      Kit.B,
+      color,
+      base
+        .clone()
+        .multiply(
+          new THREE.Matrix4().compose(
+            new THREE.Vector3(x, y, z),
+            new THREE.Quaternion().setFromEuler(new THREE.Euler(turnX, turnY, turnZ)),
+            new THREE.Vector3(width, height, depth),
+          ),
+        ),
+      glow,
+    );
+  }
+  cyl(radius, height, color, base, x = 0, y = 0, z = 0, topRadius = radius, segments = 7, glow = 0) {
+    this.add(
+      new THREE.CylinderGeometry(topRadius, radius, height, segments),
+      color,
+      base.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)),
+      glow,
+    );
+  }
+  sph(radius, color, base, x, y, z, scaleY = 1, scaleZ = 1, glow = 0) {
+    this.add(
+      Kit.S,
+      color,
+      base
+        .clone()
+        .multiply(
+          new THREE.Matrix4().compose(
+            new THREE.Vector3(x, y, z),
+            new THREE.Quaternion(),
+            new THREE.Vector3(radius, radius * scaleY, radius * scaleZ),
+          ),
+        ),
+      glow,
+    );
+  }
+  // soft additive light on the ground
+  pool(base, x, y, z, width, depth, color, strength = 1) {
+    const geometry = poolGeo(width, depth, color, strength).applyMatrix4(
+      base.clone().multiply(new THREE.Matrix4().makeTranslation(x, y, z)),
+    );
+    (this.p ||= []).push(geometry);
+  }
+  // neon tube sign: 0-7 wide boards, 8-15 square blades
+  sign(base, i, width, height, x, y, z, turnY = 0) {
+    const geometry = new THREE.PlaneGeometry(width, height);
+    const uvs = geometry.attributes.uv;
+    const wide = i < 8;
+    const left = wide ? (i % 2) * 0.5 : ((i - 8) % 4) * 0.25;
+    const bottom = wide ? 1 - (Math.floor(i / 2) + 1) * 0.125 : 0.25 - Math.floor((i - 8) / 4) * 0.25;
+    for (let k = 0; k < 4; k++)
+      uvs.setXY(k, left + uvs.getX(k) * (wide ? 0.5 : 0.25), bottom + uvs.getY(k) * (wide ? 0.125 : 0.25));
+    (this.s ||= []).push(
+      geometry.applyMatrix4(
+        base.clone().multiply(new THREE.Matrix4().makeRotationY(turnY).setPosition(x, y, z)),
+      ),
+    );
+  }
+  /** Painted shop board. i: which board, in the atlas made by boardAtlas(). */
+  painted(base, i, width, height, x, y, z, turnY = 0) {
+    const geometry = new THREE.PlaneGeometry(width, height);
+    const uvs = geometry.attributes.uv;
+    for (let k = 0; k < 4; k++)
+      uvs.setXY(k, ((i % 4) + uvs.getX(k)) / 4, 1 - (Math.floor(i / 4) + 1 - uvs.getY(k)) / BOARD_ROWS);
+    (this.t ||= []).push(
+      geometry.applyMatrix4(
+        base.clone().multiply(new THREE.Matrix4().makeRotationY(turnY).setPosition(x, y, z)),
+      ),
+    );
+  }
+  build(...target) {
+    for (const _ of this.buildSteps(...target)); // all at once
+  }
+  /** The same in small steps, so a big chunk can be spread over several frames. */
+  *buildSteps(group, solid, glow, materials = {}) {
+    if (this.t) {
+      const mesh = new THREE.Mesh(mergeGeometries(this.t), materials.b);
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+    if (this.p) {
+      const mesh = new THREE.Mesh(mergeGeometries(this.p), materials.p);
+      mesh.renderOrder = 3;
+      group.add(mesh);
+    }
+    if (this.s) {
+      const mesh = new THREE.Mesh(mergeGeometries(this.s), materials.s);
+      mesh.renderOrder = 4;
+      group.add(mesh);
+    }
+    for (const [bucket, parts] of Object.entries(this.b)) {
+      yield;
+      const mesh = new THREE.Mesh(
+        mergeGeometries(parts),
+        bucket === 'g' ? solid : bucket === 'e' ? glow : materials[bucket] || solid,
+      );
+      mesh.castShadow = !['e', 'n', 'h'].includes(bucket);
+      mesh.receiveShadow = true;
+      group.add(mesh);
+    }
+  }
+}
+Kit.B = new THREE.BoxGeometry(1, 1, 1);
+Kit.S = new THREE.SphereGeometry(1, 9, 7);
