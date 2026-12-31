@@ -141,18 +141,18 @@ const HEAD_ON = 0.5; // sine of the angle from which a railing stops you instead
 const SOFT_END = 4; // how far the bike may push into a bank that starts in front of it
 /**
  * The edge never turns the bike and never pushes it back to the road: it only takes speed.
- * from: where the bike was a moment ago. edgeAt(s, side): the free width there. Returns { impact, hitWall, headOn }.
+ * from: where the bike was a moment ago. edgeAt(s, side, away): the free width there. Returns { impact, hitWall, headOn }.
  */
 function meetEdge(motion, state, from, edgeAt, dt) {
   const side = Math.sign(state.d) || 1;
-  const edge = edgeAt(state.s, side);
+  const edge = edgeAt(state.s, side, Math.abs(from.d));
   const over = Math.abs(state.d) - edge.limit;
   const nothing = { impact: 0, hitWall: false, headOn: false };
   if (over <= 0) return nothing;
   const { v } = state;
   if (Math.abs(from.d) - edge.limit > 0.05) {
     // the free ground ends in front of the bike, not beside it
-    if (over <= Math.abs(from.d) - edgeAt(from.s, side).limit + 1e-6) return nothing; // on its way out
+    if (over <= Math.abs(from.d) - edgeAt(from.s, side, Math.abs(from.d)).limit + 1e-6) return nothing; // on its way out
     if (!edge.hard && over < SOFT_END) {
       state.v = Math.max(0, v - 60 * dt);
       return nothing;
@@ -202,7 +202,7 @@ function updateSuspension(motion, state, speed, offRoad, dt, roughness) {
 /**
  * Advance the bike by dt. `state` is the trip: s (along), d (sideways), v (speed).
  * input: throttle, brake, steer, slide, boost, grip, topSpeed, power, sensitivity, drift,
- * slope (of the ground under the bike), roughness, manualGears, gearRequest, edgeAt(s, side) -> {limit, hard}, steering: direct | real
+ * slope (of the ground under the bike), roughness, manualGears, gearRequest, edgeAt(s, side, away) -> {limit, hard}, steering: direct | real
  */
 export function drive(motion, state, world, spec, bikeId, dt, input) {
   const speed = state.v;

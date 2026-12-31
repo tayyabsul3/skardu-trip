@@ -284,7 +284,7 @@ function walkBike(dt, controls) {
   const from = { s: trip.s, d: trip.d };
   trip.s -= Math.cos(motion.heading) * WALK.speed * dt;
   trip.d -= Math.sin(motion.heading) * WALK.speed * dt;
-  const { limit } = roadsideLimit(trip.s, Math.sign(trip.d) || 1);
+  const { limit } = roadsideLimit(trip.s, Math.sign(trip.d) || 1, Math.abs(trip.d));
   trip.d = clamp(trip.d, -Math.max(limit, Math.abs(from.d)), Math.max(limit, Math.abs(from.d)));
   moveSolid(from, trip);
 }
@@ -303,7 +303,7 @@ export function waitAtRoadside(dt) {
   game.throttle = 0;
   game.braking = trip.v > 0.1;
   trip.v = Math.max(0, trip.v - 14 * dt);
-  const { limit } = roadsideLimit(trip.s, Math.sign(trip.d) || 1);
+  const { limit } = roadsideLimit(trip.s, Math.sign(trip.d) || 1, Math.abs(trip.d));
   const furthest = Math.max(limit, Math.abs(trip.d));
   trip.s += Math.cos(motion.heading) * trip.v * dt;
   trip.d = clamp(trip.d + Math.sin(motion.heading) * trip.v * dt, -furthest, furthest);

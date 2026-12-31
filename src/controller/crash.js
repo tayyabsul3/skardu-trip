@@ -60,7 +60,7 @@ export function updateCrash(dt) {
   const from = { s: trip.s, d: trip.d };
   trip.s = clamp(trip.s + Math.cos(crash.heading) * crash.speed * dt, 20, game.world.len - 20);
   trip.d += Math.sin(crash.heading) * crash.speed * dt;
-  const { limit } = roadsideLimit(trip.s, Math.sign(trip.d) || 1);
+  const { limit } = roadsideLimit(trip.s, Math.sign(trip.d) || 1, Math.abs(trip.d));
   const furthest = Math.max(limit, Math.abs(from.d)); // never pulled back towards the road
   trip.d = clamp(trip.d, -furthest, furthest);
   if (moveSolid(from, trip)) crash.speed *= 0.3;

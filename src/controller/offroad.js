@@ -4,10 +4,9 @@ import { game } from '../model/state.js';
 
 const SAMPLE = 4; // metres of road per cached sample
 const FURTHEST = 60; // far out into the fields
-const HIGHEST = 16; // above or below the road
 const INSIDE_BEND = 0.55; // share of a bend's radius that can be ridden on its inside
 const PUMPS = 15;
-const STEEPEST_STEP = 1.15; // height change over 2 m that a road bike can still ride
+const STEEPEST_STEP = 1.5; // height change over 2 m that a road bike can still ride
 const TERRAIN_LOD = 3; // matches the mesh spacing of the nearest ground
 
 let cache = new Map();
@@ -19,29 +18,39 @@ function stopOnLeft(s) {
   );
 }
 
+/**
+ * What closes the ground on one side of the road here: { near, far, bars }.
+ * near: a railing or a petrol station beside the tarmac, or null. bars: [from, to, slope] from the road outwards.
+ * A slope only stops you from crossing it, water stops you altogether.
+ */
 function measure(s, side) {
   const { world, road } = game;
-  if (road.isBridge(s) || road.hasParapet(s, side)) return { limit: EDGE, hard: true };
   const centre = world.at(s);
   const stop = side < 0 && stopOnLeft(s);
-  if (stop?.type === 'fuel') return { limit: PUMPS, hard: false }; // all the way to the pumps
+  let near = null;
+  if (road.isBridge(s) || road.hasParapet(s, side)) near = { limit: EDGE, hard: true };
+  else if (stop?.type === 'fuel') near = { limit: PUMPS, hard: false }; // all the way to the pumps
 
   let previous = centre.y;
   const inside = centre.curv * side > 0 ? INSIDE_BEND / centre.curv / side : Infinity;
-  const furthest = Math.max(EDGE + 0.5, Math.min(FURTHEST, inside));
-  for (let d = EDGE + 1.5; d <= furthest; d += 2) {
+  const far = Math.max(EDGE + 0.5, Math.min(FURTHEST, inside));
+  const bars = [];
+  for (let d = EDGE + 1.5; d <= far; d += 2) {
     const p = world.at(s, side * d);
     const height = world.height(p.x, p.z, TERRAIN_LOD);
     const river = world.river(p.x, p.z);
     const lake = world.lake(p.x, p.z);
+    const from = Math.max(EDGE + 0.5, d - 2);
     // in a hairpin the next stretch of the same road comes close: no riding across the line between them
-    if ((world.road(p.x, p.z)?.d ?? d) < d - 4) return { limit: Math.max(EDGE + 0.5, d - 2), hard: false };
-    const wet = (river && river.d < river.rw + 3) || (lake && lake.d < 3);
-    const steep = Math.abs(height - previous) > STEEPEST_STEP || Math.abs(height - centre.y) > HIGHEST;
-    if (wet || steep) return { limit: Math.max(EDGE + 0.5, d - 2), hard: false };
+    if ((world.road(p.x, p.z)?.d ?? d) < d - 4) {
+      bars.push([from, Infinity, false]);
+      break;
+    }
+    if ((river && river.d < river.rw + 3) || (lake && lake.d < 3)) bars.push([from, d, false]);
+    else if (Math.abs(height - previous) > STEEPEST_STEP) bars.push([from, d, true]);
     previous = height;
   }
-  return { limit: furthest, hard: false };
+  return { near, far, bars };
 }
 
 function sample(index, side) {
@@ -54,14 +63,19 @@ function sample(index, side) {
   return result;
 }
 
-/** Furthest lateral distance allowed here. `hard` means a wall or railing, otherwise a bank or slope. */
-export function roadsideLimit(s, side) {
+/**
+ * Furthest lateral distance allowed here for a bike that is `away` from the middle of the road now.
+ * `hard` means a wall or railing, otherwise water, a bank or a slope.
+ */
+export function roadsideLimit(s, side, away = 0) {
   if (cachedWorld !== game.world) {
     cachedWorld = game.world;
     cache = new Map();
   }
-  const index = Math.round(s / SAMPLE);
-  return sample(index, side);
+  const { near, far, bars } = sample(Math.round(s / SAMPLE), side);
+  if (near && away < near.limit + 1) return near;
+  const bar = bars.find(([from, to, slope]) => away <= (slope ? from + 0.05 : to));
+  return { limit: Math.min(far, bar ? bar[0] : far), hard: false };
 }
 
 /** Ground height and slope for a bike standing away from the tarmac. */
