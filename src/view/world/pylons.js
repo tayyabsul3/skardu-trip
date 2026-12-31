@@ -1,10 +1,13 @@
 // High-voltage transmission line: lattice towers marching over the hills beside the road
 import * as THREE from 'three';
-import { noise } from '../../model/world.js';
+import { HALF, lerp, noise } from '../../model/world.js';
 import { cable } from './townParts.js';
 
 const SPAN = 160; // metres of road between towers
 const HEIGHT = 25;
+const SAG = 0.032; // share of the distance between two towers
+const OVER_ROAD = 6;
+const OVER_GROUND = 2.5;
 const HIGHEST = 3300; // the line stops below the high passes
 const STEEL = '#8e979b';
 const ARMS = [
@@ -66,8 +69,27 @@ export class PowerLine {
       const base = this.frame(road, here);
       lattice(kit, base);
       const next = this.tower(index + 1);
-      if (next) this.string(kit, base, this.frame(road, next), Math.hypot(next.x - here.x, next.z - here.z));
+      if (!next || !this.clears(here, next)) continue;
+      const { solids } = kit;
+      kit.solids = null; // nobody rides into a wire
+      this.string(kit, base, this.frame(road, next), Math.hypot(next.x - here.x, next.z - here.z));
+      kit.solids = solids;
     }
+  }
+
+  /** Do the lowest wires between two towers hang well above the road and the hills? */
+  clears(here, next) {
+    const { world } = this;
+    const sag = Math.hypot(next.x - here.x, next.z - here.z) * SAG;
+    for (let t = 0.04; t < 1; t += 0.04) {
+      const x = lerp(here.x, next.x, t);
+      const z = lerp(here.z, next.z, t);
+      const wire = lerp(here.y, next.y, t) + ARMS[0].y - 2 - sag * 4 * t * (1 - t);
+      const road = world.road(x, z);
+      if (road && road.d < HALF + 8 && wire < road.h + OVER_ROAD) return false;
+      if (wire < world.height(x, z, 6) + OVER_GROUND) return false;
+    }
+    return true;
   }
 
   frame(road, { x, y, z, heading }) {
@@ -75,7 +97,7 @@ export class PowerLine {
   }
 
   string(kit, from, to, distance) {
-    const sag = distance * 0.032;
+    const sag = distance * SAG;
     const tip = (base, x, y) => new THREE.Vector3(x, y, 0).applyMatrix4(base);
     for (const { y, reach } of ARMS)
       for (const side of [-1, 1])

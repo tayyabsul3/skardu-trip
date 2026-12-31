@@ -291,8 +291,13 @@ export class Road {
       if (bridgeAt < start || bridgeAt >= end) continue;
       const halfLength = bridge[1] + 6; // steel & concrete deck bridge
       for (let along = -halfLength; along < halfLength; along += 4) {
-        const matrix = this.frame(bridgeAt + along + 2);
+        const slope = Math.atan(world.at(bridgeAt + along + 2).grade);
+        const matrix = this.frame(bridgeAt + along + 2).multiply(new THREE.Matrix4().makeRotationX(slope));
+        // you ride on the deck, so it is not a solid thing: on a slope its edge would stand in the way
+        const { solids } = kit;
+        kit.solids = null;
         kit.box(9.4 + WIDE * 2, 0.7, 4.3, '#77736b', matrix, 0, -0.5, 0);
+        kit.solids = solids;
         for (const side of [-4.5 - WIDE, 4.5 + WIDE]) {
           kit.box(0.2, 1.1, 0.2, '#d9d4c6', matrix, side, 0.5, 0);
           kit.box(0.12, 0.12, 4.2, '#c8553a', matrix, side, 1.0, 0);
