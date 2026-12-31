@@ -1,6 +1,9 @@
 // What riders send each other. Used by the browser and by the room server
 export const ROOM_PATH = '/rooms';
 export const MAX_RIDERS = 4;
+export const MAX_VOICE = 700; // bytes in one packet of speech
+/** What riders do to each other. The rider who is hit answers with 'felt', 'fell' or 'safe'. */
+export const HITS = ['kick', 'stick', 'felt', 'fell', 'safe'];
 export const STATUS = { ride: 0, stop: 1, menu: 2, away: 3, sleep: 4 };
 const BIKE_KINDS = ['cg125', 'cd70', 'gs150'];
 const WEATHER = ['clear', 'fair', 'overcast', 'rain', 'storm', 'mist', 'snow', 'dust'];

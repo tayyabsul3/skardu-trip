@@ -41,6 +41,7 @@ function placeBike(dt) {
   const slope = bikeOnGround(here, trip.d, heading);
   // suspension smooths small steps in the ground
   game.slope = lerp(game.slope ?? slope, slope, damp(dt, 10));
+  here.y += game.hop?.up || 0; // in the air after a crest
   bike.root.position.set(here.x, here.y, here.z);
   bike.root.rotation.set(Math.atan(game.slope), heading - motion.slip, 0, 'YXZ');
 

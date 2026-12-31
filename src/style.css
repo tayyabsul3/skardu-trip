@@ -339,6 +339,32 @@ body:has(#stop:not([hidden])) #sky {
 #prompt kbd {
   font-size: 16px;
 }
+/* how long you stay on the bike in a fight */
+#balance {
+  position: absolute;
+  left: 50%;
+  bottom: 31%;
+  width: 190px;
+  transform: translateX(-50%);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: center;
+}
+#balance div {
+  height: 8px;
+  margin-top: 4px;
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.5);
+  overflow: hidden;
+}
+#balance i {
+  display: block;
+  height: 100%;
+  background: #6fe39a;
+}
+#balance.low i {
+  background: #ff5a3a;
+}
 #toast {
   position: fixed;
   left: 50%;
@@ -1260,6 +1286,15 @@ body:has(#menu:not([hidden])) #hud {
 #sound .off .slash {
   display: inline;
 }
+#sound #micSwitch[hidden] {
+  display: none;
+}
+#micSwitch:not(.off) {
+  background: #1f7a45;
+}
+#micSwitch.talking {
+  box-shadow: 0 0 0 3px #6fe39a;
+}
 #fullSwitch.on .grow,
 #fullSwitch:not(.on) .shrink {
   display: none;
@@ -1331,6 +1366,27 @@ body:has(#load:not(.off)) #sound {
 #gears:not(.manual) #gearUp,
 #gears:not(.manual) #gearDown {
   display: none;
+}
+#gearMode {
+  display: flex;
+  padding: 2px;
+  border: 1px solid rgba(251, 245, 230, 0.28);
+  border-radius: 8px;
+  background: rgba(12, 20, 20, 0.62);
+}
+#gears #gearMode button {
+  min-height: 26px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  opacity: 0.7;
+}
+#gears:not(.manual) #gearMode button:first-child,
+#gears.manual #gearMode button:last-child {
+  background: var(--gold);
+  color: var(--ink);
+  text-shadow: none;
+  opacity: 1;
 }
 /* key list, folded away at the left side */
 #keys {
@@ -1434,6 +1490,16 @@ body:has(#load:not(.off)) #sound {
 }
 .riderView #riders {
   top: 350px;
+}
+#riders .talking::after {
+  content: 'talking';
+  margin-left: 8px;
+  padding: 1px 7px;
+  border-radius: 6px;
+  background: #1f7a45;
+}
+.tag.talking {
+  background: #1f7a45;
 }
 #tags {
   position: absolute;

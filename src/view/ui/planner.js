@@ -1,4 +1,5 @@
 import { BIKES } from '../vehicles/bike.js';
+import { SET, keep } from '../../model/settings.js';
 import { clamp } from '../../model/world.js';
 import { CODE_LENGTH, cleanName, newCode, readCode } from '../../net/protocol.js';
 export const ITEMS = {
@@ -98,6 +99,7 @@ export async function planner(element, onGo, onBack, friends = null) {
       .join(
         '',
       )}</div><div class="sw">${TINT.map((color) => `<button data-tint="${color}" class="${choice.tint === color ? 'on' : ''}" style="background:${color}" aria-label="Paint ${color}"></button>`).join('')}</div></section>
+    <section><h2>Gears</h2><div class="opts">${option('gears', 'auto', 'Automatic', 'Changes by itself', SET.gears !== 'manual')}${option('gears', 'manual', 'Manual', 'You change with I and O', SET.gears === 'manual')}</div></section>
     <section><h2>Pack 4 things (${choice.pack.length}/4)</h2><div class="packs">${Object.entries(ITEMS)
       .map(([key, i]) =>
         option(
@@ -136,6 +138,10 @@ export async function planner(element, onGo, onBack, friends = null) {
       if (!name.trim()) return side.querySelector('#riderName').focus();
       cancelAnimationFrame(frameRequest);
       return onGo({ ...choice, rider: cleanName(name), room: found ? code : newCode() }, !found);
+    }
+    if (data.gears) {
+      SET.gears = data.gears;
+      keep();
     }
     if (data.month) choice.month = +data.month;
     if (data.route) {

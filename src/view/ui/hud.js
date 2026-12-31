@@ -7,6 +7,7 @@ import { $, SPEED_TO_KMH, game } from '../../model/state.js';
 import { GEARS } from '../../model/ride.js';
 import { isRiderView } from '../camera.js';
 import { refreshSleepMessage } from '../../controller/stops.js';
+import { updateVoice } from '../../controller/voice.js';
 import { friendSpots, updateFriendList } from '../../controller/friends.js';
 
 const PROFILE = { width: 640, height: 150 };
@@ -154,6 +155,7 @@ function updateGearbox() {
   const advice = manual ? shiftAdvice() : 0;
   const box = $('#gears');
   box.classList.toggle('manual', manual);
+  $('#gearMode').title = `Key ${keyLabel('gearMode')}: automatic or manual gears`;
   for (const [id, action, way] of [
     ['#gearUp', 'gearUp', 1],
     ['#gearDown', 'gearDn', -1],
@@ -221,6 +223,13 @@ function promptText(near) {
   return '';
 }
 
+function updateBalance() {
+  const { balance = 1 } = game;
+  $('#balance').hidden = balance > 0.99 || !!game.crash || game.mode !== 'ride';
+  $('#balance i').style.width = balance * 100 + '%';
+  $('#balance').classList.toggle('low', balance < 0.4);
+}
+
 /** In the rider's view the map is on the phone clamped to the handlebar. */
 function updatePhone(near, next) {
   const { bike, map, trip, here, world } = game;
@@ -246,6 +255,8 @@ export function updateHud() {
   updateMeters();
   updateProfile();
   updateFriendList();
+  updateVoice();
+  updateBalance();
   refreshSleepMessage();
   $('#place b').textContent = placeName(near, next);
   $('#place span').textContent = next ? `${next.name} in ${formatDistance(next.km - here.km)}` : '';
@@ -266,6 +277,8 @@ const KEY_LIST = [
   [['gearUp', 'gearDn'], 'gears'],
   [['boost'], 'nitro'],
   [['horn'], 'horn'],
+  [['mic'], 'talk to friends'],
+  [['kick', 'stick'], 'kick, stick'],
   [['use'], 'stop, get up'],
   [['view'], 'camera'],
   [['map'], 'map'],

@@ -26,6 +26,10 @@
           <div id="bst"><i id="burst"></i></div>
         </div>
         <div id="gears">
+          <div id="gearMode">
+            <button type="button" tabindex="-1" data-act="gearAuto">Auto</button>
+            <button type="button" tabindex="-1" data-act="gearManual">Manual</button>
+          </div>
           <button id="gearUp" type="button" tabindex="-1" data-act="gearUp" aria-label="Gear up">
             <kbd></kbd> Up
           </button>
@@ -41,6 +45,7 @@
       <div id="riders"></div>
       <div id="tags"></div>
       <div id="prompt"></div>
+      <div id="balance" hidden>Balance<div><i></i></div></div>
       <div id="keys">
         <button type="button" tabindex="-1" data-act="controls">Keys <kbd>/</kbd></button>
         <div></div>
@@ -59,6 +64,13 @@
         <svg viewBox="0 0 24 24">
           <path d="M4 9.500h3.500L12 5.500v13l-4.500-4H4z" />
           <path d="M15 9a4 4 0 0 1 0 6M17.500 6.500a8 8 0 0 1 0 11" />
+          <path class="slash" d="M4 4l16 16" />
+        </svg>
+      </button>
+      <button id="micSwitch" type="button" tabindex="-1" aria-label="Microphone" hidden>
+        <svg viewBox="0 0 24 24">
+          <rect x="9" y="3.500" width="6" height="11" rx="3" />
+          <path d="M5.500 11.500a6.500 6.500 0 0 0 13 0M12 18v3" />
           <path class="slash" d="M4 4l16 16" />
         </svg>
       </button>

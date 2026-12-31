@@ -1,6 +1,8 @@
 // Shared world maths: real DEM + real road + real rivers -> height at any point.
 // Used by both the main thread and the terrain worker.
 
+/** The same direction, written between -PI and PI. */
+export const wrapAngle = (angle) => Math.atan2(Math.sin(angle), Math.cos(angle));
 export const clamp = (value, min = 0, max = 1) => (value < min ? min : value > max ? max : value);
 export const lerp = (from, to, t) => from + (to - from) * t;
 export const smooth = (from, to, value) => {
@@ -163,7 +165,7 @@ export class World {
   constructor({ w, r, dem, route }) {
     this.w = w;
     this.route = route;
-    this.r = r;
+    this.r = { ...r, h: Float32Array.from(r.h) }; // roll() changes the heights
     this.dem = dem;
     this.n = r.x.length;
     this.step = r.step;
@@ -235,6 +237,53 @@ export class World {
       }
       return { ...lake, a: minX - 40, b: minZ - 40, c: maxX + 40, d: maxZ + 40 };
     });
+  }
+  /**
+   * The map data is smooth, real ground is not: the road gets long swells and short rises on top of it.
+   * Call once, when towns, stops and yards are levelled. They stay level, and so do bridges and riversides.
+   */
+  roll() {
+    const { h, x, z, bridges } = this.r;
+    const count = this.n;
+    let room = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const steep = Math.abs(h[Math.min(count - 1, i + 4)] - h[Math.max(0, i - 4)]) / (8 * this.step);
+      const river = this.river(x[i], z[i]);
+      const wet = river ? smooth(river.rw + 8, river.rw + 30, river.d) : 1;
+      const lake = this.lake(x[i], z[i]) ? 0 : 1;
+      const built = this.pad[i] > 1 ? 0 : 1 - smooth(0.03, 0.3, this.town[i]) * 0.55;
+      room[i] = wet * lake * built * (1 - smooth(0.05, 0.12, steep) * 0.6);
+    }
+    for (const [middle, half] of bridges || []) {
+      const reach = Math.ceil((half + 16) / this.step);
+      for (let i = Math.max(0, (middle | 0) - reach); i <= Math.min(count - 1, middle + reach); i++)
+        room[i] = 0;
+    }
+    // widen the level places a little, then blend, so nothing starts with a kink
+    const spread = (values, reach, join) => {
+      const result = new Float32Array(count);
+      for (let i = 0; i < count; i++) {
+        const near = values.subarray(Math.max(0, i - reach), Math.min(count, i + reach + 1));
+        result[i] = join(near);
+      }
+      return result;
+    };
+    room = spread(room, 7, (near) => Math.min(...near));
+    const mean = (near) => near.reduce((sum, value) => sum + value, 0) / near.length;
+    room = spread(spread(room, 6, mean), 4, mean);
+    for (let i = 0; i < count; i++) {
+      const s = i * this.step;
+      const calm = smooth(0.4, 0.8, room[i]); // only open road gets the short rises
+      h[i] += room[i] * (noise(s / 92, 3.7) * 5.6 + noise(s / 41, 9.1) * 1.7 * calm);
+    }
+  }
+  /** Humps and hollows beside the road. */
+  humps(px, pz, road, lod) {
+    const from = road ? (road.flat > 14 ? road.flat - 5 : HALF + 0.8) : 0;
+    const weight = road ? smooth(from, from + 7, road.d) : 1;
+    if (!weight) return 0;
+    const small = lod < 8 ? noise(px / 8.5 + 3, pz / 8.5) * 0.65 : 0;
+    return weight * (noise(px / 25, pz / 25 + 40) * 4 + small);
   }
   // nearest road point: {d, i(float), h, side}
   road(px, pz, R = 1) {
@@ -415,6 +464,7 @@ export class World {
         ground = lerp(under + uneven, ground, smooth(flatEnd, blendEnd, road.d));
       }
     }
+    ground += this.humps(px, pz, road, lod);
     const lake = this.lake(px, pz);
     if (lake) {
       if (lake.d < 2) ground = Math.min(ground, lake.h - 0.4 + lake.d * 0.18);

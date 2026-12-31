@@ -1,13 +1,12 @@
 // Off-road riding: how far you may leave the tarmac, and what you can hit there
-import { EDGE, HALF, WIDE, lerp, smooth } from '../model/world.js';
+import { EDGE, HALF, lerp, smooth } from '../model/world.js';
 import { game } from '../model/state.js';
 
 const SAMPLE = 4; // metres of road per cached sample
-const FURTHEST = 30; // well out into the fields
+const FURTHEST = 60; // far out into the fields
+const HIGHEST = 16; // above or below the road
 const INSIDE_BEND = 0.55; // share of a bend's radius that can be ridden on its inside
-const LOOK_AHEAD = 12; // samples
 const PUMPS = 15;
-const FUNNEL = 0.35; // how quickly the free space narrows before an obstacle
 const STEEPEST_STEP = 1.15; // height change over 2 m that a road bike can still ride
 const TERRAIN_LOD = 3; // matches the mesh spacing of the nearest ground
 
@@ -26,12 +25,6 @@ function measure(s, side) {
   const centre = world.at(s);
   const stop = side < 0 && stopOnLeft(s);
   if (stop?.type === 'fuel') return { limit: PUMPS, hard: false }; // all the way to the pumps
-  if (centre.town > 0.12) return { limit: 6 + WIDE, hard: false };
-  if (stop) {
-    const edge = world.at(s, -(5.6 + WIDE));
-    const level = Math.abs(world.height(edge.x, edge.z, TERRAIN_LOD) - centre.y) < STEEPEST_STEP;
-    return { limit: level ? 5.6 + WIDE : HALF, hard: false };
-  }
 
   let previous = centre.y;
   const inside = centre.curv * side > 0 ? INSIDE_BEND / centre.curv / side : Infinity;
@@ -41,8 +34,10 @@ function measure(s, side) {
     const height = world.height(p.x, p.z, TERRAIN_LOD);
     const river = world.river(p.x, p.z);
     const lake = world.lake(p.x, p.z);
+    // in a hairpin the next stretch of the same road comes close: no riding across the line between them
+    if ((world.road(p.x, p.z)?.d ?? d) < d - 4) return { limit: Math.max(EDGE + 0.5, d - 2), hard: false };
     const wet = (river && river.d < river.rw + 3) || (lake && lake.d < 3);
-    const steep = Math.abs(height - previous) > STEEPEST_STEP || Math.abs(height - centre.y) > 7;
+    const steep = Math.abs(height - previous) > STEEPEST_STEP || Math.abs(height - centre.y) > HIGHEST;
     if (wet || steep) return { limit: Math.max(EDGE + 0.5, d - 2), hard: false };
     previous = height;
   }
@@ -66,11 +61,7 @@ export function roadsideLimit(s, side) {
     cache = new Map();
   }
   const index = Math.round(s / SAMPLE);
-  const here = sample(index, side);
-  let limit = here.limit;
-  for (let i = 1; i <= LOOK_AHEAD; i++)
-    limit = Math.min(limit, sample(index + i, side).limit + i * SAMPLE * FUNNEL);
-  return { limit, hard: here.hard && limit === here.limit };
+  return sample(index, side);
 }
 
 /** Ground height and slope for a bike standing away from the tarmac. */
@@ -91,8 +82,9 @@ function groundUnder(point, forward) {
 export function bikeOnGround(point, d, heading) {
   const away = Math.abs(d);
   point.y += 0.06 - (away / HALF) * 0.05;
-  if (away <= HALF - 0.1) return point.grade;
+  const alongRoad = point.grade * Math.cos(Math.atan2(-point.tx, -point.tz) - heading);
+  if (away <= HALF - 0.1) return alongRoad;
   const ground = groundUnder(point, { x: -Math.sin(heading), z: -Math.cos(heading) });
   point.y = lerp(point.y, ground.y + 0.02, smooth(HALF, HALF + 0.9, away));
-  return lerp(point.grade, ground.slope, smooth(HALF, EDGE + 1, away));
+  return lerp(alongRoad, ground.slope, smooth(HALF, EDGE + 1, away));
 }

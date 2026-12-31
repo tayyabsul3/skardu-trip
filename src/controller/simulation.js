@@ -1,5 +1,5 @@
 // One step of riding: input -> physics -> collisions -> needs -> places
-import { clamp, lerp, smooth, EDGE, HALF } from '../model/world.js';
+import { wrapAngle, clamp, lerp, smooth, EDGE, HALF } from '../model/world.js';
 import { U } from '../view/engine/gfx.js';
 import { drive } from '../model/ride.js';
 import { SET } from '../model/settings.js';
@@ -17,13 +17,15 @@ import { roadsideLimit } from './offroad.js';
 import { moveSolid } from './collide.js';
 import { gettingOn } from './parking.js';
 import { feelHit, hitPause } from './impact.js';
-import { rideRough } from './roughGround.js';
+import { updateFight } from './fight.js';
+import { followGround, rideRough } from './roughGround.js';
 import { medianAt, roadDamage } from '../model/regions.js';
 import { potholeHit } from '../model/potholes.js';
 import { CRASH_SPEED, startCrash, updateCrash } from './crash.js';
 
 const AUTOSAVE_SECONDS = 12;
 /** Share of the bottle: used and refilled per second, won by an overtake, needed to light it again. */
+const HEARD_PASSING = 3.2; // sideways room within which a vehicle is heard rushing past
 const TOO_CLOSE = 0.75; // sideways room, in metres or so, that makes a driver angry
 const NITRO = { use: 0.24, refill: 0.045, overtake: 0.12, least: 0.12 };
 const GEAR_REFUSED = {
@@ -86,7 +88,8 @@ function rideBike(dt, controls) {
     drift: Math.sin(weather.t * 0.7) * nodding * 1.6,
     roughness:
       smooth(3000, 3900, here.el) * 0.8 + (here.town > 0.1 ? 0.25 : 0) + roadDamage(world, trip.s) * 0.5,
-    edge: roadsideLimit(trip.s, Math.sign(trip.d) || 1),
+    edgeAt: roadsideLimit,
+    slope: game.slope || 0,
   });
   game.gearRequest = 0;
   game.throttle = motion.shiftTimer > 0 ? 0 : motion.throttle;
@@ -128,7 +131,8 @@ function scrapeMedian(before) {
   if (trip.d * side >= MEDIAN_ROOM) return;
   trip.d = side * MEDIAN_ROOM;
   const into = trip.v * Math.sin(Math.abs(motion.heading));
-  if (motion.heading * side < 0) motion.heading = side * 0.03;
+  if (motion.heading * side < 0)
+    motion.heading = Math.cos(motion.heading) > 0 ? side * 0.03 : side * (Math.PI - 0.03);
   if (into < 0.6 || game.hitCooldown > 0) return;
   game.hitCooldown = 0.7;
   trip.v *= 0.86;
@@ -139,11 +143,15 @@ function scrapeMedian(before) {
 function hitRoadside(result) {
   const { trip } = game;
   const side = Math.sign(trip.d) || 1;
-  const fast = trip.v > 9;
-  if (fast && result.hitWall && result.impact > CRASH_SPEED.wall) return startCrash('wall', -side);
-  if (result.impact > 2.2 && game.hitCooldown <= 0) {
+  const { impact, hitWall, headOn } = result;
+  if (hitWall && impact > (headOn ? CRASH_SPEED.obstacle : CRASH_SPEED.wall)) {
+    trip.v = Math.max(trip.v, impact);
+    return startCrash('wall', -side);
+  }
+  if (impact && trip.v < 1) game.blocked = 0.3; // steer on the spot, or hold the brake to walk back
+  if (impact > 2.2 && game.hitCooldown <= 0) {
     game.hitCooldown = 1;
-    feelHit(result.impact / 9, -side, { sparks: result.hitWall });
+    feelHit(impact / 9, -side, { sparks: hitWall });
   }
 }
 
@@ -163,8 +171,9 @@ function hitSolid(from) {
   }
   // straight into it: the bike stops dead. Along it: only that share of the speed is lost
   trip.v = hit.into > 0.3 ? 0 : trip.v * (1 - hit.into);
-  // a glancing hit turns the bike along the thing, a head-on one leaves you facing it
-  if (motion.heading * side < 0 && hit.into < 0.7) motion.heading = lerp(motion.heading, side * 0.04, 0.5);
+  // only a scrape turns the bike along the thing, any real hit leaves you facing it
+  if (motion.heading * side < 0 && hit.into <= 0.3 && Math.cos(motion.heading) > 0)
+    motion.heading = lerp(motion.heading, side * 0.04, 0.5);
   if (hit.into > 0.3) game.blocked = 0.3;
   const lost = Math.max(into, before - trip.v); // whatever slows you down is also felt
   if (lost < 0.5 || game.hitCooldown > 0) return;
@@ -175,7 +184,7 @@ function hitSolid(from) {
 
 /** Bike and vehicle never share the same space, however slowly they meet. */
 function keepApart(vehicle) {
-  const { trip } = game;
+  const { trip, motion } = game;
   const reach = vehicle.halfWidth + 0.36;
   const length = vehicle.length / 2 + 0.96;
   const [along, across] = [trip.s - vehicle.s, trip.d - vehicle.d];
@@ -187,7 +196,9 @@ function keepApart(vehicle) {
     const way = Math.sign(along) || -1;
     trip.s = vehicle.s + way * length;
     const pace = vehicle.speed * vehicle.dir;
-    trip.v = Math.max(0, way < 0 ? Math.min(trip.v, pace) : Math.max(trip.v, pace));
+    if (Math.cos(motion.heading) > 0)
+      trip.v = Math.max(0, way < 0 ? Math.min(trip.v, pace) : Math.max(trip.v, pace));
+    else if (way > 0) trip.v = 0; // riding back towards it
     if (way * vehicle.dir > 0) vehicle.speed = Math.min(vehicle.speed, Math.max(0, trip.v * vehicle.dir));
   }
   moveSolid(from, trip);
@@ -195,11 +206,12 @@ function keepApart(vehicle) {
 
 function hitTraffic(dt) {
   const { trip, traffic, motion } = game;
-  const event = traffic.update(dt, trip);
+  const pace = trip.v * Math.cos(motion.heading); // along the road, negative when you ride back
+  const event = traffic.update(dt, { ...trip, v: pace });
   if (event?.hit) {
     const { vehicle, overlap } = event;
     const side = Math.sign(trip.d - vehicle.d) || -1;
-    const closing = Math.abs(trip.v - vehicle.speed * vehicle.dir);
+    const closing = Math.abs(pace - vehicle.speed * vehicle.dir);
     if (closing > CRASH_SPEED.vehicle && overlap > 0.3) {
       keepApart(vehicle);
       return startCrash('vehicle', side);
@@ -209,16 +221,23 @@ function hitTraffic(dt) {
     game.hitCooldown = 1.4;
     if (closing < 1.5) return;
     sound.horn(vehicle.big);
-    motion.heading = clamp(motion.heading + side * 0.1, -0.25, 0.25);
+    motion.heading += side * 0.1 * Math.sign(Math.cos(motion.heading)); // pushed aside
     trip.v *= 0.6;
     feelHit(closing / 9 + 0.2, side, { sparks: true });
     say('bump', 2000);
   } else if (event?.honk) {
     sound.horn(event.vehicle.big);
     if (trip.d > 0) say('wrongSide');
-  } else if (event?.whoosh && trip.v > 8) {
-    sound.passBy();
-    const { dir, speed, big } = event.vehicle;
+  } else if (event?.whoosh && pace > 8) {
+    const { dir, speed, big, d } = event.vehicle;
+    const closing = Math.abs(pace - speed * dir);
+    if (event.gap < HEARD_PASSING && closing > 3)
+      sound.passBy({
+        side: Math.sign((d - trip.d) * Math.cos(motion.heading)) || 1,
+        closeness: clamp(1 - event.gap / HEARD_PASSING),
+        pace: clamp(closing / 40),
+        big,
+      });
     if (dir < 0 || trip.v <= speed + 1) return;
     game.boost = clamp(game.boost + NITRO.overtake);
     pulseNitro();
@@ -260,7 +279,7 @@ function walkBike(dt, controls) {
   const back = trip.v < 0.05 && held('brake') && !controls.throttle;
   game.standing = back ? (game.standing || 0) + dt : 0;
   if (trip.v < 1 && (back || game.blocked))
-    motion.heading = clamp(motion.heading + controls.steer * WALK.turn * dt, -1, 1);
+    motion.heading = wrapAngle(motion.heading + controls.steer * WALK.turn * dt);
   if (game.standing < WALK.after) return;
   const from = { s: trip.s, d: trip.d };
   trip.s -= Math.cos(motion.heading) * WALK.speed * dt;
@@ -284,8 +303,11 @@ export function waitAtRoadside(dt) {
   game.throttle = 0;
   game.braking = trip.v > 0.1;
   trip.v = Math.max(0, trip.v - 14 * dt);
-  trip.s += trip.v * dt;
-  for (const part of ['heading', 'lean', 'steerAngle', 'pitch', 'heave', 'accel', 'brake', 'slip'])
+  const { limit } = roadsideLimit(trip.s, Math.sign(trip.d) || 1);
+  const furthest = Math.max(limit, Math.abs(trip.d));
+  trip.s += Math.cos(motion.heading) * trip.v * dt;
+  trip.d = clamp(trip.d + Math.sin(motion.heading) * trip.v * dt, -furthest, furthest);
+  for (const part of ['lean', 'steerAngle', 'pitch', 'heave', 'accel', 'brake', 'slip'])
     motion[part] *= Math.exp(-dt * 5);
   Object.assign(motion, { leanRate: 0, rpm: lerp(motion.rpm, 1300, damp(dt, 4)), gear: 1 });
   traffic.update(dt, { ...trip, d: -20 });
@@ -303,6 +325,7 @@ function step(dt) {
   updateGesture(dt);
   game.hitCooldown -= dt;
   game.lookBack = lerp(game.lookBack, held('back') ? 1 : 0, damp(dt, 8));
+  updateFight(dt);
   if (game.crash) {
     game.boosting = false;
     updateCrash(dt);
@@ -325,6 +348,7 @@ function step(dt) {
     if (!game.crash) hitSolid({ s, d });
     if (!game.crash) walkBike(dt, controls);
     rideRough(dt);
+    followGround(dt);
   }
   if (!game.crash) hitTraffic(dt);
   noticeOffRoad(dt, controls);

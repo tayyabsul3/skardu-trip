@@ -18,6 +18,8 @@ const PIPE = [
 const SHIFT = { up: { off: 0.24, back: 0.45 }, down: { off: 0.17, back: 0.35 } };
 const HORN_NOTES = { car: [392], truck: [294, 349, 440, 349] };
 
+const WHILE_TALKING = 0.45; // game volume while a friend talks
+
 export class Sound {
   constructor() {
     this.volume = { master: 0.8, music: 0.6, effects: 1, engine: 1, nature: 1, alerts: 1 };
@@ -59,12 +61,19 @@ export class Sound {
     return this.context?.state === 'running';
   }
 
+  /** Turns the game down while a friend talks. */
+  setQuiet(quiet) {
+    if (!!this.quiet === quiet) return;
+    this.quiet = quiet;
+    this.setVolume(this.volume);
+  }
+
   /** Every value is 0 to 1 or a little more. `music` and `effects` are 0 when switched off. */
   setVolume(volume) {
     this.volume = volume;
     if (!this.context) return;
     const set = (bus, value) => bus.gain.setTargetAtTime(value, this.context.currentTime, FADE / 3);
-    set(this.master, volume.master);
+    set(this.master, volume.master * (this.quiet ? WHILE_TALKING : 1));
     set(this.musicBus, volume.music);
     set(this.effectsBus, volume.effects);
     set(this.alerts, volume.alerts);
@@ -105,12 +114,13 @@ export class Sound {
     if (volume.music > 0) this.music.playUntil(now + 1);
     if (!volume.effects) return;
 
-    this.updateEngine(now, { engine, throttle, rpm, closeUp });
+    this.updateEngine(now, { engine, throttle, rpm: nitro ? rpm * 1.05 : rpm, closeUp, nitro });
 
-    const { growl, rush: gas, gain } = this.nitro;
-    glide(gain.gain, nitro ? volume.engine : 0, nitro ? 0.07 : 0.14);
-    for (const [i, voice] of growl.entries()) glide(voice.frequency, (rpm / 60) * (i ? 1.007 : 0.5), 0.08);
-    glide(gas.filter.frequency, nitro ? 520 + rpm * 0.05 : 240, nitro ? 0.45 : 0.2);
+    const { jet, turbine, gain } = this.nitro;
+    glide(gain.gain, nitro ? volume.engine : 0, nitro ? 0.1 : 0.16);
+    glide(jet.filter.frequency, nitro ? 760 : 160, nitro ? 0.7 : 0.25);
+    for (const { voice, ratio } of turbine)
+      glide(voice.frequency, (nitro ? 760 + rpm * 0.03 : 380) * ratio, nitro ? 0.9 : 0.3);
 
     const rush = clamp(speed / 38);
     glide(this.wind.gain.gain, (rush * rush * 0.5 + wind * 0.07) * volume.nature, 0.5);
@@ -122,38 +132,41 @@ export class Sound {
     this.singBirds(now, daylight * (1 - rain) * (1 - rush), volume.nature);
   }
 
-  /** Nitro is a stronger engine, not a hiss: a rough growl that follows the revs, over a low rush of gas. */
+  /**
+   * Nitro: the engine itself pulls harder (see updateEngine), over a deep jet of air that opens up and a faint
+   * turbine that spools higher. No buzzing tones and no hiss.
+   */
   makeNitro() {
     const ctx = this.context;
     const gain = ctx.createGain();
     gain.gain.value = 0;
     gain.connect(this.effectsBus);
 
-    const drive = ctx.createWaveShaper();
-    drive.curve = Float32Array.from({ length: 257 }, (_, i) => Math.tanh((i / 128 - 1) * 2.6));
-    const body = ctx.createBiquadFilter();
-    body.type = 'lowpass';
-    body.frequency.value = 620;
-    body.Q.value = 1.4;
-    const growlLevel = ctx.createGain();
-    growlLevel.gain.value = 0.17;
-    drive.connect(body).connect(growlLevel).connect(gain);
-    const growl = [0.6, 0.45].map((level) => {
-      const voice = ctx.createOscillator();
-      const share = ctx.createGain();
-      voice.type = 'sawtooth';
-      voice.frequency.value = 40;
-      share.gain.value = level;
-      voice.connect(share).connect(drive);
-      voice.start();
-      return voice;
-    });
+    const jet = this.makeLoop(this.noiseBuffer, 'lowpass', 160, 0.8);
+    jet.gain.disconnect();
+    jet.gain.gain.value = 0.85;
+    const chest = ctx.createBiquadFilter(); // the part you feel more than hear
+    chest.type = 'peaking';
+    chest.frequency.value = 95;
+    chest.Q.value = 0.9;
+    chest.gain.value = 9;
+    jet.gain.connect(chest).connect(gain);
 
-    const rush = this.makeLoop(this.noiseBuffer, 'lowpass', 240, 1.1);
-    rush.gain.disconnect();
-    rush.gain.connect(gain);
-    rush.gain.gain.value = 0.62;
-    return { growl, rush, gain };
+    const soft = ctx.createBiquadFilter();
+    soft.type = 'lowpass';
+    soft.frequency.value = 1500;
+    const turbineLevel = ctx.createGain();
+    turbineLevel.gain.value = 0.02;
+    soft.connect(turbineLevel).connect(gain);
+    const turbine = [1, 1.012].map((ratio) => {
+      const voice = ctx.createOscillator();
+      voice.type = 'sine';
+      voice.frequency.value = 380 * ratio;
+      voice.connect(soft);
+      voice.start();
+      return { voice, ratio };
+    });
+    return { jet, turbine, gain };
   }
 
   /**
@@ -187,7 +200,7 @@ export class Sound {
    * A gear change is heard in the engine itself, never as a click. Up: the throttle closes, the revs sink,
    * then the engine pulls again from lower down. Down: a short blip, then it settles higher.
    */
-  updateEngine(now, { engine, throttle, rpm, closeUp }) {
+  updateEngine(now, { engine, throttle, rpm, closeUp, nitro }) {
     const { way, at } = this.shift;
     const since = now - at;
     const { off, back } = way > 0 ? SHIFT.up : SHIFT.down;
@@ -206,10 +219,15 @@ export class Sound {
       quickness = 0.12; // the revs climb back, they do not jump
     }
     const glide = (param, value, time) => param.setTargetAtTime(value, now, time);
-    const loudness = (0.1 + load * 0.1) * (closeUp ? 1.15 : 1) * level * this.volume.engine;
+    const loudness =
+      (0.1 + load * 0.1) * (closeUp ? 1.15 : 1) * level * (nitro ? 1.45 : 1) * this.volume.engine;
     glide(this.engine.gain.gain, engine ? loudness : 0, clutchIn ? 0.05 : 0.09);
     glide(this.engine.source.playbackRate, revs / 120 / STROKES_PER_SECOND, quickness);
-    glide(this.engine.filter.frequency, 260 + load * 900 + revs * 0.12, clutchIn ? 0.05 : 0.12);
+    glide(
+      this.engine.filter.frequency,
+      260 + load * 900 + revs * 0.12 + (nitro ? 420 : 0),
+      clutchIn ? 0.05 : 0.12,
+    );
   }
 
   /** A few notes now and then, heard best when you ride slowly or stop. */
@@ -270,16 +288,17 @@ export class Sound {
     if (this.context) this.shift = { way, at: this.context.currentTime };
   }
   nitroStart() {
-    this.tone(0, 0.42, 150, 42, 0.55, 0.008); // the kick in the back
-    this.puff(0, 0.55, 180, 950, 0.55);
+    this.tone(0, 0.5, 92, 36, 0.6, 0.012); // the kick in the back
+    this.puff(0, 0.7, 140, 900, 0.5);
   }
   nitroEnd() {
-    this.puff(0, 0.3, 900, 220, 0.4);
+    // the valve lets the pressure go in a few soft beats
     for (const [delay, level] of [
-      [0.09, 0.3],
-      [0.2, 0.18],
+      [0, 0.34],
+      [0.085, 0.22],
+      [0.16, 0.12],
     ])
-      this.tone(delay, 0.09, 130, 52, level, 0.004); // the exhaust pops twice
+      this.puff(delay, 0.1, 900, 420, level, 'bandpass');
   }
   menuTick() {
     this.tone(0, 0.09, 660, 590, 0.022, 0.008, this.alerts);
@@ -309,8 +328,32 @@ export class Sound {
     source.connect(gain).connect(this.alerts);
     source.start();
   }
-  passBy() {
-    this.puff(0, 1.1, 700, 180, 0.3);
+  /** A vehicle rushes past your ear. closeness, pace: 0 to 1. side: -1 left, 1 right. */
+  passBy({ side = -1, closeness = 0.5, pace = 0.5, big = false } = {}) {
+    if (!this.playing) return;
+    const ctx = this.context;
+    const start = ctx.currentTime;
+    const length = 0.75 - pace * 0.3;
+    const top = (big ? 620 : 950) + pace * 700;
+    const source = ctx.createBufferSource();
+    source.buffer = this.noiseBuffer;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'bandpass';
+    filter.Q.value = 0.9;
+    // rises as it comes, falls once it is behind you
+    filter.frequency.setValueAtTime(top * 0.45, start);
+    filter.frequency.exponentialRampToValueAtTime(top, start + length * 0.35);
+    filter.frequency.exponentialRampToValueAtTime(top * 0.3, start + length);
+    const gain = ctx.createGain();
+    gain.gain.setValueAtTime(0.0005, start);
+    gain.gain.exponentialRampToValueAtTime(0.35 + closeness * 1.65, start + length * 0.35);
+    gain.gain.exponentialRampToValueAtTime(0.0005, start + length);
+    const ear = ctx.createStereoPanner();
+    ear.pan.setValueAtTime(side * 0.35, start);
+    ear.pan.linearRampToValueAtTime(side * 0.9, start + length * 0.4);
+    source.connect(filter).connect(gain).connect(ear).connect(this.alerts);
+    source.start(start, Math.random() * 3);
+    source.stop(start + length);
   }
   shutter() {
     this.puff(0, 0.06, 2600, 1500, 0.3, 'bandpass');
@@ -319,22 +362,37 @@ export class Sound {
   pourChai() {
     this.puff(0, 1.3, 600, 1300, 0.12, 'bandpass');
   }
-  /** The rider's own horn: two buzzing discs that sound for as long as the button is down. */
+  /** The rider's own horn. */
   bikeHorn(on) {
-    if (!this.playing || on === !!this.hornGain) return;
+    this.soundHorn('own', on ? 1 : 0);
+  }
+  /**
+   * Two buzzing discs that sound for as long as the button is down. who: 'own' or a friend's id.
+   * loudness: 0 stops it. pan: -1 left to 1 right. Far horns lose their bright edge.
+   */
+  soundHorn(who, loudness, pan = 0) {
+    if (!this.playing) return;
+    this.horns ??= new Map();
     const ctx = this.context;
     const now = ctx.currentTime;
-    if (!on) {
-      const { hornGain, hornDiscs } = this;
-      this.hornGain = null;
-      hornGain.gain.cancelScheduledValues(now);
-      hornGain.gain.setTargetAtTime(0, now, 0.025);
-      for (const disc of hornDiscs) disc.stop(now + 0.2);
+    const horn = this.horns.get(who);
+    if (!loudness) {
+      if (!horn) return;
+      this.horns.delete(who);
+      horn.gain.gain.cancelScheduledValues(now);
+      horn.gain.gain.setTargetAtTime(0, now, 0.025);
+      for (const disc of horn.discs) disc.stop(now + 0.2);
       return;
     }
-    const gain = (this.hornGain = ctx.createGain());
+    if (horn) {
+      if (who === 'own') return;
+      horn.gain.gain.setTargetAtTime(0.2 * loudness, now, 0.05);
+      horn.ear.pan.setTargetAtTime(pan, now, 0.05);
+      return;
+    }
+    const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, now);
-    gain.gain.linearRampToValueAtTime(0.2, now + 0.018);
+    gain.gain.linearRampToValueAtTime(0.2 * loudness, now + 0.018);
     const mouth = ctx.createBiquadFilter(); // the small metal trumpet
     mouth.type = 'peaking';
     mouth.frequency.value = 2100;
@@ -342,9 +400,12 @@ export class Sound {
     mouth.gain.value = 11;
     const soften = ctx.createBiquadFilter();
     soften.type = 'lowpass';
-    soften.frequency.value = 4200;
-    mouth.connect(soften).connect(gain).connect(this.alerts);
-    this.hornDiscs = [
+    soften.frequency.value = 1100 + 3100 * loudness;
+    const ear = ctx.createStereoPanner();
+    ear.pan.value = pan;
+    mouth.connect(soften).connect(gain).connect(ear).connect(this.alerts);
+    const tune = who === 'own' ? 1 : 1.07; // a friend's horn is not mistaken for your own
+    const discs = [
       [410, 'sawtooth'],
       [508, 'square'],
     ].map(([pitch, type]) => {
@@ -352,12 +413,13 @@ export class Sound {
       const level = ctx.createGain();
       level.gain.value = type === 'square' ? 0.32 : 0.5;
       disc.type = type;
-      disc.frequency.setValueAtTime(pitch * 0.93, now);
-      disc.frequency.exponentialRampToValueAtTime(pitch, now + 0.05);
+      disc.frequency.setValueAtTime(pitch * tune * 0.93, now);
+      disc.frequency.exponentialRampToValueAtTime(pitch * tune, now + 0.05);
       disc.connect(level).connect(mouth);
       disc.start(now);
       return disc;
     });
+    this.horns.set(who, { gain, ear, discs });
   }
   /** Trucks play a small tune, everyone else gives one soft beep. */
   horn(isTruck) {

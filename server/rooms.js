@@ -1,7 +1,9 @@
 // Room server: passes messages between friends who ride together. Nothing is stored on disk
 import { WebSocketServer } from 'ws';
 import {
+  HITS,
   MAX_RIDERS,
+  MAX_VOICE,
   ROOM_PATH,
   cleanRider,
   cleanTrip,
@@ -13,6 +15,9 @@ import {
 
 const MAX_ROOMS = 200;
 const MAX_MESSAGES = 60; // per second, from one player
+const MAX_HITS = 5; // per second, from one player
+const MAX_PACKETS = 70; // of speech per second, from one player
+const BEHIND = 30000; // bytes waiting: speech would arrive too late, so it is skipped
 const HEARTBEAT = 8000; // players who miss one are dropped
 const JOINED_ELSEWHERE = 4001; // the same player came back on a new connection
 
@@ -31,6 +36,13 @@ export function attachRooms(httpServer, publicUrls = () => []) {
     for (const rider of room.riders.values())
       if (rider !== me && rider.socket.readyState === rider.socket.OPEN) rider.socket.send(text);
   };
+  /** Speech goes straight to the others, with the speaker's seat in front. It is never kept. */
+  function speak({ room, rider }, voice) {
+    const packet = Buffer.concat([Buffer.of(rider.slot), voice]);
+    for (const { socket } of room.riders.values())
+      if (socket !== rider.socket && socket.readyState === socket.OPEN && socket.bufferedAmount < BEHIND)
+        socket.send(packet);
+  }
   const describe = ({ id, slot, info, state }) => ({ id, slot, ...info, state });
 
   function look(socket, code) {
@@ -89,14 +101,20 @@ export function attachRooms(httpServer, publicUrls = () => []) {
   wss.on('connection', (socket) => {
     let seat = null; // { room, rider } once inside a room
     let messages = 0;
+    let packets = 0;
+    let hits = 0;
     let second = 0;
     socket.alive = true;
     socket.on('pong', () => (socket.alive = true));
     socket.on('error', () => socket.terminate());
     socket.on('close', () => seat && leave(seat.room, seat.rider));
-    socket.on('message', (data) => {
+    socket.on('message', (data, isVoice) => {
       const thisSecond = Math.floor(Date.now() / 1000);
-      if (thisSecond !== second) [second, messages] = [thisSecond, 0];
+      if (thisSecond !== second) [second, messages, packets, hits] = [thisSecond, 0, 0, 0];
+      if (isVoice) {
+        if (seat && data.length && data.length <= MAX_VOICE && ++packets <= MAX_PACKETS) speak(seat, data);
+        return;
+      }
       if (++messages > MAX_MESSAGES) return;
       let message;
       try {
@@ -106,7 +124,13 @@ export function attachRooms(httpServer, publicUrls = () => []) {
       }
       if (message?.t === 'look' && !seat) look(socket, message.code);
       else if (message?.t === 'join' && !seat) seat = join(socket, message);
-      else if (message?.t === 'state' && seat && isState(message.state)) {
+      else if (message?.t === 'ping') send(socket, { t: 'pong', at: +message.at || 0 });
+      else if (message?.t === 'hit' && seat && HITS.includes(message.kind) && ++hits <= MAX_HITS) {
+        const target = seat.room.riders.get(message.to);
+        const { kind, side } = message;
+        if (target && target !== seat.rider)
+          send(target.socket, { t: 'hit', id: seat.rider.id, kind, side: side < 0 ? -1 : 1 });
+      } else if (message?.t === 'state' && seat && isState(message.state)) {
         seat.rider.state = message.state;
         others(seat.room, seat.rider, { t: 'state', id: seat.rider.id, state: message.state });
       } else if (message?.t === 'world' && seat) {

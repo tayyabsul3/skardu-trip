@@ -285,6 +285,7 @@ export class Terrain {
         route,
         flat: world.flat,
         pad: world.pad,
+        roadHeights: world.r.h,
         base: new URL('./data/', document.baseURI).href,
       });
       return worker;

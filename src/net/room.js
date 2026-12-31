@@ -1,7 +1,17 @@
 // The connection to a room of friends
-import { ROOM_PATH, cleanRider, cleanWorld, isState, isTraffic, unpackState } from './protocol.js';
+import {
+  HITS,
+  MAX_VOICE,
+  ROOM_PATH,
+  cleanRider,
+  cleanWorld,
+  isState,
+  isTraffic,
+  unpackState,
+} from './protocol.js';
 
 const TIMEOUT = 8000;
+const BEHIND = 20000; // bytes waiting to be sent
 const SNAPSHOTS = 30; // updates kept for each friend
 const JOINED_ELSEWHERE = 4001;
 const REASONS = {
@@ -40,7 +50,8 @@ export class Room {
   /**
    * me: { name, bike, tint, pack }, trip: { route, month, hour }.
    * create: open the room if it is not there yet.
-   * on: { joined(rider), left(rider), lost(), back(), world(world, rider), traffic(list, rider) }
+   * on: { joined(rider), left(rider), lost(), back(), world(world, rider), traffic(list, rider), voice(rider, bytes),
+   *   hit(rider, kind, side) }
    */
   constructor({ code, me, trip, create, on }) {
     Object.assign(this, { code, me, trip, create, on });
@@ -52,12 +63,23 @@ export class Room {
     this.online = false;
     this.closed = false;
     this.retry = 1;
+    /** Seconds a message needs to reach a friend. */
+    this.lag = 0.1;
+    this.nextPing = 0;
+  }
+
+  /** Now and then: how long does it take to the server and back? Another player is about as far away. */
+  measureLag() {
+    if (seconds() < this.nextPing) return;
+    this.nextPing = seconds() + 3;
+    this.send({ t: 'ping', at: seconds() });
   }
 
   /** Resolves once inside. After that, lost connections are repaired in the background. */
   join() {
     return new Promise((resolve, reject) => {
       const socket = (this.socket = openSocket());
+      socket.binaryType = 'arraybuffer';
       const fail = (reason) => {
         clearTimeout(timer);
         socket.onclose = null;
@@ -76,7 +98,8 @@ export class Room {
         if (message.t !== 'welcome') return;
         clearTimeout(timer);
         this.enter(message);
-        socket.onmessage = (event) => this.receive(JSON.parse(event.data));
+        socket.onmessage = ({ data }) =>
+          typeof data === 'string' ? this.receive(JSON.parse(data)) : this.hear(data);
         socket.onclose = (event) => this.dropped(event.code);
         resolve(this);
       };
@@ -115,6 +138,9 @@ export class Room {
       if (world) this.on.world(world, rider);
     } else if (message.t === 'traffic' && rider && isTraffic(message.list))
       this.on.traffic(message.list, rider);
+    else if (message.t === 'hit' && rider && HITS.includes(message.kind))
+      this.on.hit(rider, message.kind, Math.sign(message.side) || 1);
+    else if (message.t === 'pong') this.lag += (seconds() - message.at - this.lag) * 0.4;
     else if (message.t === 'joined') this.on.joined(this.add(message.rider));
     else if (message.t === 'left' && rider) {
       this.riders.delete(rider.id);
@@ -142,6 +168,19 @@ export class Room {
         this.reconnect();
       }
     }, this.retry * 1000);
+  }
+
+  /** One small packet of your voice. Skipped when the connection cannot keep up. */
+  sendVoice(bytes) {
+    const { socket } = this;
+    if (this.online && bytes.length <= MAX_VOICE && socket.bufferedAmount < BEHIND) socket.send(bytes);
+  }
+
+  /** A friend's voice: their seat, then the packet. */
+  hear(data) {
+    const [slot] = new Uint8Array(data, 0, 1);
+    const rider = [...this.riders.values()].find((friend) => friend.slot === slot);
+    if (rider) this.on.voice(rider, new Uint8Array(data, 1));
   }
 
   send(message) {

@@ -17,6 +17,8 @@ import { say } from './chatter.js';
 export const CRASH_SPEED = { wall: 12, vehicle: 23, obstacle: 23 };
 const LIE_STILL = 3.4; // seconds until the rider is standing again
 const SHOUT_AFTER = 1.1; // seconds until the driver you hit finds words
+/** Share of your speed the bike keeps sliding with. */
+const SLIDES = { vehicle: 0.45, wall: 0.6, fight: 0.65 };
 const SOFT = ['tree', 'animal', 'stall'];
 const MESSAGES = {
   wall: 'Deewar apni jagah pe thi, jani. Aap nahi the.',
@@ -25,6 +27,7 @@ const MESSAGES = {
   rock: 'Pathar ne panga jeet liya.',
   pole: 'WAPDA ka khamba tha, yaar!',
   stall: 'Rehri wale chacha ka hisaab baaqi hai.',
+  fight: 'Utho jani, badla lena hai!',
   animal: 'Bakri ne bhi side nahi di.',
 };
 
@@ -36,8 +39,8 @@ export function startCrash(kind, side = Math.random() < 0.5 ? -1 : 1) {
     side,
     time: 0,
     impact: trip.v,
-    speed: trip.v * (kind === 'vehicle' ? 0.45 : kind === 'wall' ? 0.6 : 0.2),
-    heading: clamp(motion.heading, -0.4, 0.4),
+    speed: trip.v * (SLIDES[kind] ?? 0.2),
+    heading: motion.heading,
     recovering: false,
   };
   game.gesture = null;
@@ -58,7 +61,8 @@ export function updateCrash(dt) {
   trip.s = clamp(trip.s + Math.cos(crash.heading) * crash.speed * dt, 20, game.world.len - 20);
   trip.d += Math.sin(crash.heading) * crash.speed * dt;
   const { limit } = roadsideLimit(trip.s, Math.sign(trip.d) || 1);
-  trip.d = clamp(trip.d, -limit, limit);
+  const furthest = Math.max(limit, Math.abs(from.d)); // never pulled back towards the road
+  trip.d = clamp(trip.d, -furthest, furthest);
   if (moveSolid(from, trip)) crash.speed *= 0.3;
   if (crash.time > LIE_STILL && !crash.recovering) {
     crash.recovering = true;

@@ -36,9 +36,10 @@ function relaxOrbit(dt) {
 
 /** Keeps a high camera under the roof the bike rides below, such as the toll plaza. */
 function underRoof(dt, eye) {
-  const { here, trip, road, world } = game;
+  const { here, trip, road, forward } = game;
   const way = { x: eye.x - here.x, z: eye.z - here.z };
-  const ahead = world.at(trip.s + 4 + trip.v * 0.5, trip.d);
+  const reach = 4 + trip.v * 0.5;
+  const ahead = { x: here.x + forward.x * reach, z: here.z + forward.z * reach };
   const spots = [[ahead.x, ahead.z], ...[0, 0.5, 1].map((t) => [here.x + way.x * t, here.z + way.z * t])];
   let roof = Infinity;
   for (const solids of road.solidsNear(trip.s))
@@ -48,13 +49,21 @@ function underRoof(dt, eye) {
   eye.y -= game.cameraDrop;
 }
 
+/** How much higher the ground is `distance` in front of the bike: from the road, or from the slope off it. */
+function heightAhead(distance) {
+  const { motion, trip, world, forward, offRoad = 0 } = game;
+  const onRoad = world.at(trip.s + distance * Math.cos(motion.heading)).y - world.at(trip.s).y;
+  return lerp(onRoad, clamp(forward.y, -0.35, 0.35) * distance, clamp(offRoad));
+}
+
 function riderEyes({ forward, right }) {
-  const { here, motion, trip, world, lookBack } = game;
+  const { here, motion, trip, lookBack } = game;
   const eye = vec(here.x, here.y + 1.74 * Math.cos(motion.lean), here.z)
     .addScaledVector(right, Math.sin(motion.lean) * 1.66)
     .addScaledVector(forward, -0.42);
-  const ahead = world.at(trip.s + 16 + trip.v * 0.5, trip.d);
-  const gaze = vec(ahead.x, here.y + here.grade * 16 - 3.9, ahead.z)
+  // straight over the handlebar, wherever the road goes
+  const gaze = vec(here.x, here.y + heightAhead(16) - 3.9, here.z)
+    .addScaledVector(forward.clone().setY(0).normalize(), 16 + trip.v * 0.5)
     .sub(eye)
     .applyAxisAngle(UP, orbit.yaw + lookBack * 2.7);
   const target = eye.clone().add(gaze);
@@ -62,7 +71,7 @@ function riderEyes({ forward, right }) {
   return { eye, target };
 }
 
-function behindBike(dt, { heading, speed }) {
+function behindBike(dt, { heading, speed, forward }) {
   const { here, motion, trip, world, lookBack, mode, view } = game;
   const riding = mode === 'ride';
   const shot = VIEWS[view].back ? VIEWS[view] : VIEWS[0];
@@ -80,7 +89,10 @@ function behindBike(dt, { heading, speed }) {
   const chosen = shot.up || SET.camHeight;
   const height = lerp(chosen, 1.72, parked) - (chosen > 1 ? speed * 0.25 : 0);
   const angle = orbit.yaw + lookBack * Math.PI + (riding ? shot.turn || 0 : 0);
-  const direction = vec(-Math.sin(game.cameraHeading), here.grade * 0.6, -Math.cos(game.cameraHeading))
+  const facing = vec(-Math.sin(game.cameraHeading), 0, -Math.cos(game.cameraHeading));
+  const direction = facing
+    .clone()
+    .setY(forward.y * 0.6)
     .normalize()
     .applyAxisAngle(UP, angle);
 
@@ -92,13 +104,15 @@ function behindBike(dt, { heading, speed }) {
   if (following) underRoof(dt, eye);
   eye.y = Math.max(eye.y, world.height(eye.x, eye.z) + 0.55);
 
-  const ahead = world.at(trip.s + 11 + trip.v * 0.35, trip.d * 0.6);
+  // always in front of the bike, never towards the road
+  const reach = 11 + trip.v * 0.35;
+  const ahead = vec(here.x, here.y + heightAhead(reach) * 0.7, here.z).addScaledVector(facing, reach);
   const lookAhead =
     following && !game.crash
       ? Math.cos(clamp(orbit.yaw + lookBack * 1.6, -1.6, 1.6)) * 0.8 * shot.ahead * (1 - parked)
       : 0;
   const target = vec(here.x, here.y + (game.crash ? 0.6 : 1.25), here.z).lerp(
-    vec(ahead.x, lerp(here.y, ahead.y, 0.7) + 1.6, ahead.z),
+    ahead.setY(ahead.y + 1.6),
     Math.max(0, lookAhead),
   );
   // looking down a little keeps the bike above the dials at the bottom of the screen

@@ -8,6 +8,7 @@ self.onmessage = async ({ data: message }) => {
       world = new World(await loadData(message.route, message.base));
       world.flat.set(message.flat);
       world.pad.set(message.pad);
+      world.r.h.set(message.roadHeights);
       postMessage({ t: 'ready' });
     } catch (event) {
       postMessage({ t: 'error', msg: String(event) });

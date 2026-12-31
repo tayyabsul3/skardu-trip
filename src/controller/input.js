@@ -82,12 +82,14 @@ view.onwheel = (event) => {
 // ---------- gamepad (standard layout: 0 A, 1 B, 2 X, 3 Y, 8 Back, 9 Start, 12-15 D-pad)
 const RIDE_BUTTONS = {
   0: 'use',
+  1: 'mic',
   2: 'horn',
   3: 'view',
   8: 'photo',
   12: 'map',
   14: 'refresh',
-  15: 'refresh',
+  13: 'stick',
+  15: 'kick',
 };
 const MENU_BUTTONS = {
   0: 'ok',

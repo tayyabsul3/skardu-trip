@@ -4,14 +4,28 @@ import { CAMERA_HEIGHT, SET, keep } from '../model/settings.js';
 import { game, packed } from '../model/state.js';
 import { post, sound } from '../view/stage.js';
 import { VIEWS } from '../view/camera.js';
-import { toast, toggleKeyList } from '../view/ui/hud.js';
+import { keyLabel, toast, toggleKeyList } from '../view/ui/hud.js';
 import { toggleFullScreen } from '../view/ui/fullScreen.js';
 import { passHours } from './time.js';
 import { openStop } from './stops.js';
 import { pause } from './screens.js';
 import { takePhoto, togglePhotoMode } from './photo.js';
+import { attack } from './fight.js';
+import { toggleMic } from './voice.js';
 import { playAction } from './gestures.js';
 import { getUnstuck } from './crash.js';
+
+function setGears(mode) {
+  if (SET.gears === mode) return;
+  SET.gears = mode;
+  keep();
+  toast(
+    mode === 'manual'
+      ? `Manual gear. ${keyLabel('gearUp')} upar, ${keyLabel('gearDn')} neeche.`
+      : 'Automatic gear.',
+    2000,
+  );
+}
 
 function changeGear(way) {
   if (SET.gears === 'manual') game.gearRequest = way;
@@ -28,6 +42,7 @@ function moveCamera(way) {
 const ALWAYS = {
   controls: () => toggleKeyList(),
   fullscreen: toggleFullScreen,
+  mic: toggleMic,
 };
 
 function showView(view) {
@@ -67,6 +82,11 @@ function askForPetrol() {
 const RIDING = {
   gearUp: () => changeGear(1),
   gearDn: () => changeGear(-1),
+  gearMode: () => setGears(SET.gears === 'manual' ? 'auto' : 'manual'),
+  gearAuto: () => setGears('auto'),
+  gearManual: () => setGears('manual'),
+  kick: () => attack('kick'),
+  stick: () => attack('stick'),
   camUp: () => moveCamera(1),
   camDown: () => moveCamera(-1),
   /** One key for whatever makes sense here. The prompt on screen says what it will do. */

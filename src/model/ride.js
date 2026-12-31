@@ -1,7 +1,7 @@
 // Motorbike dynamics on the real road line.
 // Lean makes the turn: yaw rate = g * tan(lean) / speed. The bars counter-steer to start a lean, grip limits
 // it, a geared engine drives and brakes it, and a sprung chassis dives, squats and rides the bumps.
-import { clamp, lerp, smooth, HALF } from './world.js';
+import { wrapAngle, clamp, lerp, smooth, HALF } from './world.js';
 
 /** World units run 1.4x faster than the speedometer, so gravity is scaled to match the speed shown. */
 export const GRAVITY = 9.81 * 1.4;
@@ -137,22 +137,47 @@ function updateLean(motion, speed, wantedTurn, maxLean, dt, quick) {
 }
 
 // ---------- roadside: a wall stops you, a bank only slows you down
-function meetEdge(motion, state, edge) {
-  if (Math.abs(state.d) <= edge.limit) return 0;
-  const side = Math.sign(state.d);
-  const into = state.v * Math.sin(motion.heading) * side;
-  state.d = side * edge.limit;
-  if (into <= 0) return 0;
-  if (!edge.hard) {
-    state.v *= 1 - Math.min(0.3, into * 0.03);
-    motion.heading = lerp(motion.heading, -side * 0.03, 0.2); // the bank turns you, it does not snap
-    return Math.min(into, 2);
+const HEAD_ON = 0.5; // sine of the angle from which a railing stops you instead of letting you slide along
+const SOFT_END = 4; // how far the bike may push into a bank that starts in front of it
+/**
+ * The edge never turns the bike and never pushes it back to the road: it only takes speed.
+ * from: where the bike was a moment ago. edgeAt(s, side): the free width there. Returns { impact, hitWall, headOn }.
+ */
+function meetEdge(motion, state, from, edgeAt, dt) {
+  const side = Math.sign(state.d) || 1;
+  const edge = edgeAt(state.s, side);
+  const over = Math.abs(state.d) - edge.limit;
+  const nothing = { impact: 0, hitWall: false, headOn: false };
+  if (over <= 0) return nothing;
+  const { v } = state;
+  if (Math.abs(from.d) - edge.limit > 0.05) {
+    // the free ground ends in front of the bike, not beside it
+    if (over <= Math.abs(from.d) - edgeAt(from.s, side).limit + 1e-6) return nothing; // on its way out
+    if (!edge.hard && over < SOFT_END) {
+      state.v = Math.max(0, v - 60 * dt);
+      return nothing;
+    }
+    Object.assign(state, { s: from.s, d: from.d, v: 0 });
+    return { impact: v, hitWall: edge.hard, headOn: true };
   }
+  const out = Math.sin(motion.heading) * side;
+  const into = v * out;
+  state.d = side * edge.limit;
+  if (into <= 0) return nothing;
+  if (!edge.hard) {
+    state.v *= 1 - Math.min(0.2, out * out * 0.5);
+    return { impact: Math.min(into, 2), hitWall: false, headOn: false };
+  }
+  if (out > HEAD_ON) {
+    state.v = 0;
+    return { impact: v, hitWall: true, headOn: true };
+  }
+  // a glancing scrape: the railing leaves you riding along it, whichever way you were going
   state.v *= 1 - Math.min(0.6, into * into * 0.012);
-  motion.heading = -side * Math.min(0.07, 0.015 + into * 0.008);
+  motion.heading = Math.cos(motion.heading) > 0 ? -side * 0.015 : -side * (Math.PI - 0.015);
   motion.leanRate -= side * Math.min(2.2, into * 0.3);
   motion.pitchRate += into * 0.05;
-  return into;
+  return { impact: into, hitWall: true, headOn: false };
 }
 
 /** Pitch from braking and drive, heave from bumps and cornering load. */
@@ -177,7 +202,7 @@ function updateSuspension(motion, state, speed, offRoad, dt, roughness) {
 /**
  * Advance the bike by dt. `state` is the trip: s (along), d (sideways), v (speed).
  * input: throttle, brake, steer, slide, boost, grip, topSpeed, power, sensitivity, drift,
- * roughness, manualGears, gearRequest, edge {limit, hard}, steering: direct | real
+ * slope (of the ground under the bike), roughness, manualGears, gearRequest, edgeAt(s, side) -> {limit, hard}, steering: direct | real
  */
 export function drive(motion, state, world, spec, bikeId, dt, input) {
   const speed = state.v;
@@ -191,7 +216,13 @@ export function drive(motion, state, world, spec, bikeId, dt, input) {
   const braking = runBrakes(motion, speed, grip, dt, input);
   const endPush = spec.acc * (gears.at(-1) / gears[0]) ** 0.75 * torque(9000);
   const airDrag = (endPush - 0.2) / (input.topSpeed * input.topSpeed);
-  let accel = push - coast - braking - 0.2 - airDrag * speed * speed - here.grade * 6.2;
+  let accel =
+    push -
+    coast -
+    braking -
+    0.2 -
+    airDrag * speed * speed -
+    lerp(here.grade * Math.cos(motion.heading), input.slope, offRoad) * 6.2;
   if (input.boost) accel += nitro(spec, speed, input.topSpeed, airDrag * speed * speed);
   accel -= offRoad * (0.5 + speed * 0.085); // soft ground
   const coastingToStop = input.throttle < 0.05;
@@ -204,6 +235,8 @@ export function drive(motion, state, world, spec, bikeId, dt, input) {
   // --- steering
   const rollingSpeed = Math.max(speed, 1.2);
   const maxLean = Math.atan(grip) * 0.97;
+  // the angle is measured from the road, so when the road bends away it changes; the bike itself goes straight
+  const alongRoad = Math.cos(motion.heading) / Math.max(0.4, 1 - state.d * here.curv);
   const roadTurn = here.curv * speed;
   const quick = input.steering !== 'real';
   const keyTarget = input.steer;
@@ -222,7 +255,7 @@ export function drive(motion, state, world, spec, bikeId, dt, input) {
   const leanTurn = (GRAVITY * Math.tan(motion.lean)) / rollingSpeed;
   const walking = 1 - smooth(1.5, 6, speed);
   const turn = lerp(leanTurn, wheelTurn, Math.max(walking, quick ? 0.85 : 0));
-  motion.heading = clamp(motion.heading + (turn - roadTurn) * dt, -1, 1);
+  motion.heading = wrapAngle(motion.heading + (turn - roadTurn * alongRoad) * dt);
 
   const slide = input.slide && speed > 5 ? clamp(input.steer * 0.42 + motion.lean * 0.25, -0.5, 0.5) : 0;
   motion.slip = lerp(motion.slip, slide, ease(dt, 5));
@@ -231,11 +264,12 @@ export function drive(motion, state, world, spec, bikeId, dt, input) {
   motion.steerAngle = lerp(motion.steerAngle, clamp(bars, -0.6, 0.6), ease(dt, 16));
 
   // --- move
+  const from = { s: state.s, d: state.d };
   state.d += speed * Math.sin(motion.heading) * dt;
-  const bendStretch = Math.max(0.6, 1 - state.d * here.curv);
+  const bendStretch = Math.max(0.4, 1 - state.d * here.curv);
   state.s = clamp(state.s + ((speed * Math.cos(motion.heading)) / bendStretch) * dt, 20, world.len - 20);
   if (state.s >= world.len - 20) state.v = 0; // the road ends here
-  const impact = meetEdge(motion, state, input.edge);
+  const met = meetEdge(motion, state, from, input.edgeAt, dt);
   updateSuspension(motion, state, speed, offRoad, dt, input.roughness);
-  return { offRoad, impact, hitWall: input.edge.hard };
+  return { offRoad, ...met };
 }

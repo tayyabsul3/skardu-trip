@@ -1,6 +1,6 @@
 // Riding with friends: joining a room, and showing the other riders on the road, the map and the HUD
 import * as THREE from 'three';
-import { clamp, lerp } from '../model/world.js';
+import { clamp, lerp, wrapAngle } from '../model/world.js';
 import { makeBike } from '../view/vehicles/bike.js';
 import { buildVehicle } from '../view/vehicles/models.js';
 import { U } from '../view/engine/gfx.js';
@@ -14,6 +14,8 @@ import { GESTURES } from './gestures.js';
 import { bikeOnGround } from './offroad.js';
 import { receiveTraffic, receiveWorld } from './together.js';
 import { cancelSleep } from './stops.js';
+import { hearFight } from './fight.js';
+import { forgetVoice, hearFriend, isTalking, leaveVoice } from './voice.js';
 
 const SEND_INTERVAL = 1 / 14;
 const DELAY = 0.17; // friends are shown slightly in the past, so there is always a next update to move towards
@@ -23,6 +25,7 @@ const DETAILED = 90; // closer than this friends get the full bike and rider
 const VISIBLE = 900;
 const TAG_RANGE = 260;
 const HEARD = 140;
+const HORN_HEARD = 420;
 const COLORS = ['#ffcf4a', '#5ccbff', '#ff8ad4', '#9bee6f']; // by seat in the room
 const GESTURE_NAMES = Object.keys(GESTURES);
 const TAB_KEY = 'skardu-in-room'; // so a refreshed page returns to its own ride
@@ -47,7 +50,12 @@ export async function joinRoom(plan, create) {
     create,
     on: {
       joined: (rider) => toast(`${rider.name} ab aap ke saath hain.`, 3000),
-      left: (rider) => toast(`${rider.name} room se nikal gaye.`, 3000),
+      left(rider) {
+        forgetVoice(rider);
+        toast(`${rider.name} room se nikal gaye.`, 3000);
+      },
+      voice: hearFriend,
+      hit: hearFight,
       lost: () => toast('Room se raabta toot gaya. Dobara koshish ho rahi hai.', 3000),
       back() {
         sayAway();
@@ -78,6 +86,7 @@ export async function rejoinRoom() {
 
 export function leaveRoom() {
   cancelSleep();
+  leaveVoice();
   game.room?.leave();
   game.room = null;
   delete game.plan.room;
@@ -160,6 +169,7 @@ export function shareMyRide(dt) {
   if (!game.room?.online || document.hidden || sinceSent < SEND_INTERVAL) return;
   sinceSent = Math.min(sinceSent - SEND_INTERVAL, SEND_INTERVAL);
   game.room.send({ t: 'state', state: myState(false) });
+  game.room.measureLag();
 }
 
 // a hidden tab stops drawing, so tell friends instead of freezing at full speed
@@ -173,19 +183,41 @@ document.addEventListener('visibilitychange', sayAway);
 function stateNow(rider) {
   const { states } = rider;
   if (!states.length) return null;
-  const time = now() - rider.offset - DELAY;
+  return carryOn(blended(states, now() - rider.offset - DELAY));
+}
+
+/**
+ * Every picture of a friend is a little old. Moving them on by their own speed puts them where they are now, so
+ * two riders side by side see each other side by side.
+ */
+function carryOn(state) {
+  const late = DELAY + clamp(game.room.lag, 0, 0.35);
+  if (state.crashSide || state.status === STATUS.away) return state;
+  return {
+    ...state,
+    s: state.s + state.v * Math.cos(state.heading) * late,
+    d: state.d + state.v * Math.sin(state.heading) * late,
+  };
+}
+
+function blended(states, time) {
   while (states.length > 2 && states[1].time <= time) states.shift();
   const [from, to] = states;
   if (!to || time <= from.time) return { ...from };
   const span = to.time - from.time;
   if (time >= to.time) {
     const guess = Math.min(time - to.time, MAX_GUESS);
-    return { ...to, s: to.s + to.v * Math.cos(to.heading) * guess };
+    return {
+      ...to,
+      s: to.s + to.v * Math.cos(to.heading) * guess,
+      d: to.d + to.v * Math.sin(to.heading) * guess,
+    };
   }
   const state = { ...to };
   if (Math.abs(to.s - from.s) > JUMP || span <= 0) return state;
   const share = (time - from.time) / span;
   for (const field of SMOOTH) state[field] = lerp(from[field], to[field], share);
+  state.heading = from.heading + wrapAngle(to.heading - from.heading) * share;
   // a gesture or fall that has just begun must not be blended with the one before
   if (from.gesture !== to.gesture) state.gestureTime = to.gestureTime;
   if (from.crashSide !== to.crashSide) state.crashTime = to.crashTime;
@@ -202,7 +234,7 @@ function addBody(rider) {
   tag.style.setProperty('--rider', colorOf(rider));
   tag.hidden = true;
   $('#tags').append(tag);
-  const body = { rider, tag, point: {}, detailed: null, simple: null, slope: null, hornWas: 0 };
+  const body = { rider, tag, point: {}, detailed: null, simple: null, slope: null };
   bodies.set(rider.id, body);
   return body;
 }
@@ -216,6 +248,7 @@ function removeModel(root) {
 function removeBody(id) {
   const { tag, detailed, simple } = bodies.get(id);
   tag.remove();
+  sound.soundHorn(id, 0);
   removeModel(detailed?.root);
   removeModel(simple);
   bodies.delete(id);
@@ -290,6 +323,14 @@ function placeTag({ tag, point }, distance) {
   tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
 }
 
+/** A friend's horn: loud beside you, faint far away, from the side they are on. */
+function hearHorn({ rider, state, point }, distance) {
+  const loudness = state.horn ? Math.max(0, 1 - distance / HORN_HEARD) ** 1.5 : 0;
+  const [x, , z] = camera.matrixWorld.elements; // the direction of the right ear
+  const across = (point.x - camera.position.x) * x + (point.z - camera.position.z) * z;
+  sound.soundHorn(rider.id, loudness < 0.02 ? 0 : loudness, clamp(across / (distance + 1), -1, 1) * 0.8);
+}
+
 /** Called for every drawn frame, after the camera has moved. */
 export function updateFriends(dt) {
   const riders = game.room?.riders;
@@ -306,8 +347,8 @@ export function updateFriends(dt) {
     if (root && distance < VISIBLE) place(body, root, dt);
     if (body.isNear) animate(body, dt);
     placeTag(body, distance);
-    if (state.horn && !body.hornWas && distance < HEARD) sound.horn(false);
-    body.hornWas = state.horn;
+    body.tag.classList.toggle('talking', isTalking(rider));
+    hearHorn(body, distance);
     if (state.crashSide && !body.crashWas && distance < HEARD)
       sound.crash('vehicle', 0.7 * (1 - distance / HEARD));
     body.crashWas = state.crashSide;
@@ -349,7 +390,7 @@ export function updateFriendList() {
   else if (room) {
     const rows = [...room.riders.values()].map((rider) => {
       const body = bodies.get(rider.id) || {};
-      return `<p style="--rider:${colorOf(rider)}"><b>${rider.name}</b> ${whereabouts(body)}</p>`;
+      return `<p class="${isTalking(rider) ? 'talking' : ''}" style="--rider:${colorOf(rider)}"><b>${rider.name}</b> ${whereabouts(body)}</p>`;
     });
     const invite = rows.length ? '' : `<p>Room <b>${room.code}</b>. Press Esc to invite friends</p>`;
     html = rows.join('') + invite;
@@ -359,9 +400,9 @@ export function updateFriendList() {
   $('#riders').innerHTML = html;
 }
 
-export const roomSummary = () => {
+export function roomSummary() {
   const { room } = game;
   if (!room.online) return 'Reconnecting';
   const names = [...room.riders.values()].map((rider) => rider.name);
   return names.length ? `With ${names.join(', ')}. ${names.length + 1} of ${MAX_RIDERS}` : 'Nobody else yet';
-};
+}

@@ -23,3 +23,30 @@ export function rideRough(dt) {
   sound.knock(force);
   rumble(force * 0.5, 80);
 }
+
+const FALL = 9.8;
+const HARD_LANDING = 1.6; // units per second into the ground
+/**
+ * Over a crest the ground can drop away faster than the bike falls: then it flies for a moment and lands.
+ * game.hop: { up: height above the ground, speed: upward speed }
+ */
+export function followGround(dt) {
+  const { trip, motion } = game;
+  const hop = (game.hop ||= { up: 0, speed: 0 });
+  const ground = (game.slope || 0) * trip.v; // how fast the ground rises under the bike
+  const speed = hop.speed - FALL * dt;
+  const up = hop.up + (speed - ground) * dt;
+  if (up > 0.004 && trip.v > 5) {
+    Object.assign(hop, { up: Math.min(up, 2.5), speed });
+    return;
+  }
+  const hit = hop.up > 0.03 ? ground - speed : 0;
+  Object.assign(hop, { up: 0, speed: ground });
+  if (hit < HARD_LANDING) return;
+  const force = Math.min(1, hit / 7);
+  motion.heaveRate -= force * 3;
+  motion.pitchRate -= force * 1.2;
+  game.trauma = Math.min(0.6, (game.trauma || 0) + force * 0.4);
+  sound.thump(force);
+  rumble(force, 160);
+}

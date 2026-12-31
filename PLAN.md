@@ -16,11 +16,10 @@ Made from Google Maps street photos and news reports. The photos are only a refe
 
 Few neon lights anywhere before the hills.
 
-## Next: battle mode for friends
+## Next: more for friends
 
-- Side kick: ride next to a friend and kick left or right. A clean hit knocks them off.
-- Short wait between kicks, and a few safe seconds after getting up.
-- Other ideas: nitro ram, bag snatch (steals cash), throwing eggs and tomatoes.
+- Done: kick, stick, balance bar, safe seconds after a fall.
+- Ideas: nitro ram, bag snatch (steals cash), throwing eggs and tomatoes.
 
 ## Later
 

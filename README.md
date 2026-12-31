@@ -6,13 +6,13 @@ A motorbike game that runs in the browser. You ride the real road from Chakri Ro
 
 Run `npm install`, then `npm run dev` and open http://localhost:5247.
 
-**Keys:** W/S or arrows ride, A/D steer, Shift nitro, Space rear brake, H horn, I and O gears, E stop (ride up and brake first), get up or back to the road, R chai or a snack, hold S when stopped to push the bike back, V next camera, M map, Esc menu. Also: + and - camera height, B look back, P photo, C camp, Enter full screen, / key list. Every key can be changed in Settings. Gamepads work too.
+**Keys:** W/S or arrows ride, A/D steer, Shift nitro, Space rear brake, H horn, T microphone (with friends), I and O gears, Q automatic or manual gears, F kick and G stick (with friends), E stop (ride up and brake first), get up or back to the road, R chai or a snack, hold S when stopped to push the bike back, V next camera, M map, Esc menu. Also: + and - camera height, B look back, P photo, C camp, Enter full screen, / key list. Every key can be changed in Settings. Gamepads work too.
 
 - World: 1:2.5 scale of real elevation (AWS Terrain Tiles), roads and rivers (© OpenStreetMap contributors, ODbL). See `STRETCH` in `src/model/world.js`.
 - Four lanes, two each way. Drive on the left. Watch for potholes until Saddar. GT Road has a concrete median.
 - Nitro refills slowly, and faster when you overtake.
-- Nothing rides by itself: you steer, change gear and park. Automatic gears are in Settings. You only fall when you hit something at about 60 km/h or more.
-- Only your keys steer. You can leave the road where the ground allows it. Drivers shout only when you ride badly.
+- Nothing rides by itself: you steer, change gear and park. Choose automatic or manual gears with the buttons beside the speed. You only fall when you hit something at about 60 km/h or more.
+- Only your keys steer. The camera follows the bike, never the road. You can ride far off the road, over humps and hollows; only water, cliffs and solid things stop you. Drivers shout only when you ride badly.
 - Petrol, warmth, hunger and fatigue all matter. Fill up at petrol stations, eat at dhabas, sleep in towns or a tent.
 - Saves live in the browser: autosave, three slots, and a checkpoint at each town.
 - `tools/bake.py` makes the height map, and rivers and lakes at 1:10 (its `world.json` goes in `tools/baked/`). `node tools/route.mjs` then builds both routes and the final `public/data` files from the real road lines in `tools/baked/`. `node tools/streets.mjs` makes the streets of the trip map.
@@ -25,6 +25,9 @@ Up to four riders. In the main menu choose **Ride with friends**, open a room, t
 - Friends anywhere else: the game has to be online. `npm run build`, then `npm start` runs the game and the rooms together on one port (`PORT`, 8080 if not set), so any host that runs Node will do.
 - With `npm run dev` the link works only on this computer, for example in a second window.
 - Everyone shares one clock, one weather and the same traffic. Petrol, money, meters and saves stay your own.
+- Voice chat: press T (or the microphone button) to switch your microphone on or off. It starts off. Speech passes through the room server and is not kept. It needs an https link or localhost, and a current Chrome, Edge, Firefox or Safari. Headphones stop echo.
+- Fighting: ride beside a friend and press F to kick or G to swing a stick. Each hit takes balance; at zero they fall. After a fall nobody can hit you for 4 seconds. Switch it off for yourself in Settings, Gameplay.
+- Friends hear your horn, louder when they are near.
 - The night passes when everyone in the room chooses to sleep. Chai, food and naps do not skip time in a room.
 - The menu does not stop time in a room: your bike brakes and waits.
 - Rooms live in memory, so they disappear when everyone leaves.

@@ -3,7 +3,7 @@
 import * as THREE from 'three';
 
 const CELL = 4;
-const REACH = 34; // further from the road nobody can ride
+const REACH = 64; // further from the road nobody can ride
 const NUMBERS = 9; // x, z, across.x, across.z, half width, half depth, bottom, top, kind
 export const KINDS = ['wall', 'person', 'animal'];
 const key = (i, j) => i * 100003 + j;

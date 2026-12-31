@@ -44,6 +44,7 @@ export class Road {
       return pool;
     };
     this.makeStops();
+    world.roll();
     this.powerLine = new PowerLine(world);
     this.landmarks = placeLandmarks(world);
     this.smokes = this.landmarks.filter((site) => site.smoke).map((site) => smokeSpot(world, site));

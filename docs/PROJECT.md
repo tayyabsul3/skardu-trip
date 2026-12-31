@@ -50,7 +50,7 @@ The split is by job, not strict: some controllers show a message through `view/u
 
 ## Multiplayer
 
-Each player simulates their own bike and sends it many times a second. The server only passes messages on and stores nothing. A room holds four riders and lives until everyone leaves.
+Each player simulates their own bike and sends it many times a second. The server only passes messages on and stores nothing. Voice chat (`controller/voice.js`, `view/audio/voiceChat.js`) uses the same connection: Opus packets of 40 ms, sent only while you speak, about 9 MB an hour of speech for each listener. Fighting (`controller/fight.js`): the rider who swings sends the blow, the rider who is hit decides what it does. A room holds four riders and lives until everyone leaves.
 
 ## Parking and vehicles
 
@@ -58,3 +58,5 @@ Each player simulates their own bike and sends it many times a second. The serve
 - `controller/parking.js` decides when you are close and slow enough to stop. The bike never parks itself.
 - `vehicles/carSpecs.js` holds the measurements, `cars.js` builds the bodies, `bicycle.js` the Sohrab, `riders.js` the people on them, `parts.js` wheels and plates.
 - People have no faces: plain, wrapped or helmeted heads only.
+
+The map data is smooth, so `World.roll()` adds rises and dips to the road, and `World.humps()` to the ground beside it. Towns, stops, bridges and riversides stay level. Both must give the same result in every browser, because friends share positions.

@@ -1001,6 +1001,33 @@ export function makeRider({ body, steer, has, P }) {
       ],
     },
   };
+  /** A blow to one side: { kind, side, strike 0-1, raise 0-1 } or null. Both limbs pull back first, then lash out. */
+  function blow(gesture) {
+    const [, kind, letter] = /^(kick|stick)([LR])$/.exec(gesture?.name) || [];
+    if (!kind) return null;
+    const t = gesture.time;
+    const side = letter === 'L' ? -1 : 1;
+    if (kind === 'kick')
+      return {
+        kind,
+        side,
+        raise: smooth(0, 0.14, t) * (1 - smooth(0.42, 0.62, t)),
+        strike: smooth(0.14, 0.24, t) * (1 - smooth(0.32, 0.5, t)),
+      };
+    return {
+      kind,
+      side,
+      raise: smooth(0, 0.26, t) * (1 - smooth(0.66, 0.95, t)),
+      strike: smooth(0.28, 0.4, t) * (1 - smooth(0.56, 0.8, t)),
+    };
+  }
+  const stick = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.021, 0.016, 0.95, 8).translate(0, 0.38, 0),
+    new THREE.MeshStandardMaterial({ color: '#8a5a2b', roughness: 0.8 }),
+  );
+  stick.castShadow = true;
+  stick.visible = false;
+  rider.add(stick);
   const held = { on: false, tilt: 0, turn: new THREE.Matrix4(), up: vec(), wrist: vec(), lips: vec() };
 
   /** Work out how the cup leans and where the wrist has to be for its rim to meet the lips. */
@@ -1111,6 +1138,12 @@ export function makeRider({ body, steer, has, P }) {
     const foot3 = vec(side * 0.205, 0.377, 0.17).lerp(vec(-0.3, 0.098, 0.09), eased); // footpeg or ground
     foot3.y += Math.sin(eased * Math.PI) * 0.07;
     foot3.x -= Math.sin(eased * Math.PI) * 0.06;
+    const hit = crash || upright > 0.05 ? null : blow(state.gesture);
+    const kicking = hit?.kind === 'kick' && hit.side === side ? hit : null;
+    if (kicking)
+      foot3
+        .lerp(vec(side * 0.34, 0.72, -0.02), kicking.raise)
+        .lerp(vec(side * 0.88, 0.82, 0.02), kicking.strike);
     const swing = Math.sin(upright * Math.PI) * (crash ? 0 : 1);
     foot3.lerp(vec(side * 0.12, 0.098, 0.29 + side * 0.05), upright);
     if (i === 1) foot3.add(vec(0, swing * 0.5, swing * 0.3)); // right leg goes over the seat
@@ -1119,7 +1152,7 @@ export function makeRider({ body, steer, has, P }) {
       foot3.add(vec(side * 0.12 * limp, 0.05 * limp, kick));
     }
     const kneeOut = 0.3 + eased * 0.1 + clamp(side * blend.lean * 1.1, 0, 0.75);
-    const pole = vec(side * lerp(kneeOut, 0.12, upright), 0.1, -1);
+    const pole = vec(side * lerp(kneeOut, 0.12, upright), 0.1 + (kicking ? kicking.raise : 0), -1);
     foot[i].position.copy(solveLimb(thigh[i], shin[i], hip, foot3, 0.43, 0.44, pole));
     // the left toe works the gear lever: under it to go up, on top of it to go down
     const toe = i === 0 ? blend.shift * 0.34 * (1 - eased) * (1 - upright) : 0;
@@ -1141,6 +1174,18 @@ export function makeRider({ body, steer, has, P }) {
       poseArm.lastSpot = spot;
       hand = hand.lerp(spot, path.length > 1 ? 1 : lift);
     } else if (lift > 0.01 && poseArm.lastSpot) hand = hand.lerp(poseArm.lastSpot, lift);
+    const hit = limp || upright > 0.05 ? null : blow(gesture);
+    const swinging = hit?.kind === 'stick' && hit.side === side ? hit : null;
+    if (swinging) {
+      hand = hand
+        .clone()
+        .lerp(vec(side * 0.42, 1.78, 0.2), swinging.raise)
+        .lerp(vec(side * 0.66, 1.2, -0.06), swinging.strike);
+      const up = vec(side * 0.15, 1, 0.45).normalize();
+      const out = vec(side, -0.12, -0.25).normalize();
+      stick.position.copy(hand);
+      stick.quaternion.setFromUnitVectors(vec(0, 1, 0), up.lerp(out, swinging.strike).normalize());
+    }
     if (limp) {
       const flail = Math.sin(t * 12 + i * 3) * 0.2 * Math.exp(-crash.time * 1.8);
       hand.lerp(vec(side * 0.4 + flail * 0.4, 1.74 + flail, 0.2 + flail), limp);
@@ -1157,8 +1202,9 @@ export function makeRider({ body, steer, has, P }) {
       solveLimb(upper[i], fore[i], shoulder, hand, 0.285, 0.262, elbowOut);
     }
 
-    const letGo = lift > 0.04 || upright > 0.05 || limp > 0.05;
+    const letGo = swinging || lift > 0.04 || upright > 0.05 || limp > 0.05;
     grips[i].visible = !letGo;
+    if (swinging) stick.visible = swinging.raise > 0.15;
     openHands[i].visible = letGo && !(i === 0 && held.on);
     const arm = firstPerson ? ownFore[i] : fore[i];
     if (openHands[i].parent !== arm) arm.add(openHands[i]);
@@ -1221,6 +1267,7 @@ export function makeRider({ body, steer, has, P }) {
       steer.updateMatrix();
       poseBody(state, limp, upright);
       let leftHand;
+      stick.visible = false;
       SIDES.forEach((side, i) => {
         poseLeg(i, side, state, limp, upright);
         const hand = poseArm(i, side, state, limp, upright);

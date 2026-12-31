@@ -7,7 +7,7 @@ const info=document.querySelector('#info');
 const letters='23456789ABCDEFGHJKMNPQRSTUVWXYZ';
 const room=[...crypto.getRandomValues(new Uint32Array(5))].map((n)=>letters[n%letters.length]).join('');
 async function add(name,bike,tint,create){
-  const f=document.createElement('iframe');f.id=name;f.allow='fullscreen; autoplay';document.querySelector('#m').append(f);
+  const f=document.createElement('iframe');f.id=name;f.allow='fullscreen; autoplay; microphone';document.querySelector('#m').append(f);
   sessionStorage.setItem('skardu-pending',JSON.stringify({o:{route:'babusar',month:6,hour:10,bike,tint,pack:['jacket','thermos','tools','tent'],rider:name,room},fresh:true,create}));
   f.src='./?mute&player='+name;
   for(;;){await wait(400);const w=f.contentWindow;if(w.__game?.game?.mode==='ride'&&w.document.querySelector('#load').classList.contains('off'))return w}
