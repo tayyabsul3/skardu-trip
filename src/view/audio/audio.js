@@ -123,8 +123,8 @@ export class Sound {
       glide(voice.frequency, (nitro ? 760 + rpm * 0.03 : 380) * ratio, nitro ? 0.9 : 0.3);
 
     const rush = clamp(speed / 38);
-    glide(this.wind.gain.gain, (rush * rush * 0.5 + wind * 0.07) * volume.nature, 0.5);
-    glide(this.wind.filter.frequency, 220 + rush * 380 + Math.sin(now * 0.4) * 50 * wind, 0.5);
+    glide(this.wind.gain.gain, (rush ** 1.5 * 0.6 + wind * 0.07) * volume.nature, 0.5);
+    glide(this.wind.filter.frequency, 220 + rush * 520 + Math.sin(now * 0.4) * 50 * wind, 0.5);
     glide(this.rain.gain.gain, rain * 0.16 * volume.nature, 1);
     glide(this.river.gain.gain, river * 0.3 * volume.nature, 1);
     glide(this.gravel.gain.gain, gravel * smooth(0.02, 0.45, rush) * 0.5, 0.2);

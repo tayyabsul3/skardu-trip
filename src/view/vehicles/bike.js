@@ -38,6 +38,8 @@ export const BIKES = {
     color: '#15233f',
   },
 };
+const RACK = { y: 0.92, z: 0.87 };
+const STRIDE = 0.84; // metres the bike rolls back for a step with each foot
 const vec = (x, y, z) => new THREE.Vector3(x, y, z);
 const mesh = (geometry, material, x = 0, y = 0, z = 0, turnX = 0, turnY = 0, turnZ = 0) => {
   const result = new THREE.Mesh(geometry, material);
@@ -146,7 +148,14 @@ export function makeBike(kind, tint, packed) {
     0,
     Math.PI / 2,
   );
-  body.add(
+  // the load on the rack is only strapped down, so it rocks a little on bumps and in bends
+  const load = new THREE.Group();
+  load.position.set(0, RACK.y, RACK.z);
+  const onRack = new THREE.Group();
+  onRack.position.set(0, -RACK.y, -RACK.z);
+  load.add(onRack);
+  body.add(load);
+  onRack.add(
     roll,
     mesh(rbox(0.38, 0.19, 0.37, 0.06, 5), canvas, 0, 1.015, 0.87),
     mesh(rbox(0.26, 0.11, 0.05, 0.02, 3), canvas, 0, 0.99, 1.065),
@@ -161,7 +170,7 @@ export function makeBike(kind, tint, packed) {
       vec(x, 1.07, 1.07),
       vec(x, 0.92, 1.065),
     ];
-    body.add(curve(path, 0.011, strap, 40), mesh(rbox(0.035, 0.028, 0.014, 0.004), buckle, x, 1.09, 1.082));
+    onRack.add(curve(path, 0.011, strap, 40), mesh(rbox(0.035, 0.028, 0.014, 0.004), buckle, x, 1.09, 1.082));
   }
   for (const side of [-1, 1]) {
     if (side > 0 && !has('tools')) continue;
@@ -182,10 +191,17 @@ export function makeBike(kind, tint, packed) {
         mesh(rbox(0.014, 0.026, 0.034, 0.005), buckle, side * 0.335, 0.68, z),
       );
   }
-  if (has('jerry')) body.add(mesh(chamfer(0.1, 0.24, 0.18, 0.025), std('#9b2016', 0.6), -0.37, 0.7, 0.64));
+  if (has('jerry')) {
+    body.add(mesh(chamfer(0.1, 0.24, 0.18, 0.025), std('#9b2016', 0.6), -0.38, 0.69, 0.66));
+    body.add(mesh(rbox(0.112, 0.024, 0.2, 0.004), strap, -0.382, 0.72, 0.66));
+    body.add(mesh(new THREE.CylinderGeometry(0.022, 0.022, 0.03, 12), strap, -0.38, 0.822, 0.71));
+  }
   if (has('thermos'))
     body.add(
-      mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.24, 14), std('#2f6f8a', 0.25, 0.7), 0.345, 0.72, 0.44),
+      mesh(new THREE.CylinderGeometry(0.036, 0.036, 0.2, 18), std('#2f6f8a', 0.25, 0.7), 0.362, 0.7, 0.66),
+      mesh(new THREE.CylinderGeometry(0.03, 0.036, 0.055, 18), chrome, 0.362, 0.827, 0.66),
+      mesh(new THREE.CylinderGeometry(0.041, 0.041, 0.1, 18), strap, 0.362, 0.645, 0.66), // its holder
+      mesh(rbox(0.05, 0.02, 0.086, 0.004), strap, 0.35, 0.755, 0.66),
     );
   const flagT = canvasTex(96, 64, (ctx) => {
     ctx.fillStyle = '#01411c';
@@ -203,20 +219,24 @@ export function makeBike(kind, tint, packed) {
   const flagGeometry = new THREE.PlaneGeometry(0.36, 0.24, 12, 1);
   flagGeometry.translate(0.18, 0, 0);
   flagGeometry.rotateY(-Math.PI / 2);
-  const flag = mesh(
-    flagGeometry,
-    std('#fff', 0.8, 0, { map: flagT, side: THREE.DoubleSide }),
-    0.2,
-    1.62,
-    1.05,
+  const flag = mesh(flagGeometry, std('#fff', 0.8, 0, { map: flagT, side: THREE.DoubleSide }), 0, 0.66, 0);
+  // a thin whip on a bracket at the corner of the rack, bending with the wind
+  const pole = new THREE.Group();
+  const dark = std('#1b1c1e', 0.5, 0.4);
+  pole.position.set(0.215, 0.915, 1.1);
+  pole.add(
+    flag,
+    tube(vec(0, 0, 0), vec(0, 0.8, 0), 0.0055, dark, 0.003),
+    tube(vec(0, -0.02, 0), vec(0, 0.07, 0), 0.011, chrome),
   );
-  body.add(flag, tube(vec(0.2, 0.9, 1.05), vec(0.2, 1.76, 1.05), 0.007, chrome));
+  body.add(pole, tube(vec(0.11, 0.915, 1.09), vec(0.222, 0.915, 1.1), 0.008, dark));
   const riderModel = makeRider({ body, steer, has, P: onBars });
   const { rider, tails } = riderModel;
   mergeStatic(rearWheel);
   mergeStatic(frontWheel);
   mergeStatic(steer, [frontWheel, ...riderModel.grips, ...dashboard.moving, ...mirrors]);
-  mergeStatic(body, [rearWheel, rake, rider, flag]);
+  mergeStatic(body, [rearWheel, rake, rider, load, pole]);
+  mergeStatic(onRack);
   const flame = nitroFlame(exhaust);
   body.add(flame);
   let burn = 0; // 0 to 1, so the flame grows and dies quickly but not at once
@@ -257,6 +277,27 @@ export function makeBike(kind, tint, packed) {
     body.position.y = 0.3 * fall + bounce;
   }
 
+  const rock = { side: 0, sideRate: 0, up: 0, upRate: 0 };
+  /** The strapped load follows the bike a moment later, like a weight on springs. */
+  function rockLoad(dt, { motion }, lean, speed, time) {
+    const step = Math.min(dt, 0.033);
+    const pull = (to, at, rate) => (to - at) * 190 - rate * 13;
+    rock.sideRate +=
+      pull(clamp((motion.leanRate || 0) * 0.05 + lean * 0.05, -0.07, 0.07), rock.side, rock.sideRate) * step;
+    rock.side += rock.sideRate * step;
+    rock.upRate += pull(clamp(-motion.heave * 0.35, -0.02, 0.03), rock.up, rock.upRate) * step;
+    rock.up += rock.upRate * step;
+    load.rotation.set(clamp(-motion.pitch * 0.25, -0.04, 0.04), 0, clamp(rock.side, -0.08, 0.08));
+    load.position.y = RACK.y + clamp(rock.up, -0.006, 0.03);
+    const wind = clamp(speed / 30);
+    pole.rotation.set(
+      wind * 0.2 + Math.sin(time * 15) * 0.02 * wind,
+      0,
+      rock.side * 2 + Math.sin(time * 9) * 0.02 * wind,
+    );
+  }
+
+  let walkPhase = 0;
   let spin = 0;
   let rearMaterial = null;
   return {
@@ -273,7 +314,10 @@ export function makeBike(kind, tint, packed) {
     },
     /** state: see animateBike() in game/render.js */
     animate(dt, state) {
-      const { motion, lean, time, speed, crash } = state;
+      const { motion, time, speed, crash } = state;
+      if (state.walking) walkPhase = (walkPhase + (state.walking * dt) / STRIDE) % 1;
+      // from one foot to the other while it is pushed
+      const lean = state.walking ? Math.sin(walkPhase * Math.PI * 2) * 0.035 : state.lean;
       spin -= (state.wheelSpeed * dt) / 0.32;
       rearWheel.rotation.x = frontWheel.rotation.x = spin;
       steer.rotation.y = crash ? crash.side * 0.5 * smooth(0, 0.4, crash.time) : -state.steer * 0.5;
@@ -289,7 +333,8 @@ export function makeBike(kind, tint, packed) {
       // while falling the rider is no longer tied to the bike
       const parent = crash ? root : body;
       if (rider.parent !== parent) parent.add(rider);
-      riderModel.pose(dt, state);
+      riderModel.pose(dt, { ...state, walkPhase });
+      rockLoad(dt, state, lean, speed, time);
 
       dashboard.update(dt, { rpm: motion.rpm, kmh: state.kmh, ...state.readings });
       lensM.emissiveIntensity = 0.3 + state.lamp * 9;

@@ -8,8 +8,8 @@ const DATA = new URL('../public/data/', import.meta.url);
 const BAKED = new URL('baked/', import.meta.url);
 const read = (base, file) => JSON.parse(readFileSync(new URL(file, base)));
 const { STRETCH } = await import('../src/model/world.js');
-const RISE = 5; // mountains keep 0.7 of their real height, or the road would be too steep
-const WATER = 4; // rivers grow less too, they would fill the narrow valleys
+const RISE = STRETCH / 2; // mountains keep 0.7 of their real height, or the road would be too steep
+const WATER = 1.33 + STRETCH * 0.267; // rivers grow less too, they would fill the narrow valleys
 const STEP = 8;
 const FINE = 4; // corners are rounded on points this close together
 const SHARPEST = 1 / 17;

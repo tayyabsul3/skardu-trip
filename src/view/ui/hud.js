@@ -1,4 +1,5 @@
 // Everything drawn over the 3D view while riding
+import { playCutscene } from './cutscene.js';
 import { inSight, stopState } from '../../controller/parking.js';
 import { clamp } from '../../model/world.js';
 import { WX } from '../world/weather.js';
@@ -30,9 +31,11 @@ export const formatSpeed = (kmh) => `${Math.round(kmh * unitScale())} ${SET.unit
 export const keyLabel = (action) => keyName(codes(action)[0]);
 
 export function showLoading(text, progress) {
-  $('#load').classList.remove('off');
-  $('#load p').textContent = text;
-  $('#load i').style.width = progress * 100 + '%';
+  const screen = $('#load');
+  playCutscene();
+  screen.classList.remove('off', 'failed');
+  screen.querySelector('p').textContent = text;
+  screen.style.setProperty('--done', clamp(progress));
 }
 export const isLoading = () => !$('#load').classList.contains('off');
 
@@ -140,6 +143,11 @@ function placeName(near, next) {
   return next ? `Road to ${next.name}` : 'Skardu';
 }
 
+const nextPlace = () =>
+  game.road.stops.find((stop) => stop.s > game.trip.s + 25 && (stop.type === 'town' || stop.type === 'view'));
+/** The name of the place you are at, as the top left corner says it. */
+export const whereAmI = () => placeName(nearestStop(), nextPlace());
+
 function clockText(hour) {
   const h = Math.floor(hour);
   const minutes = Math.floor((hour % 1) * 6) * 10;
@@ -194,13 +202,12 @@ function updateMeters() {
   const { trip, bikeSpec } = game;
   const lowFuel = trip.fuel < bikeSpec.tank * 0.25;
   const meters = [
-    // the dashboard already shows petrol, so the rider's view lists the burst reserve instead
-    isRiderView()
-      ? ['burst', 'Nitro', game.boost, game.boost < 0.15]
-      : ['fuel', 'Petrol', trip.fuel / bikeSpec.tank, lowFuel],
+    // every bar is full when all is well. In the rider's view the speedometer and its burst bar are hidden
+    ...(isRiderView() ? [['burst', 'Nitro', game.boost, game.boost < 0.15]] : []),
+    ['fuel', 'Petrol', trip.fuel / bikeSpec.tank, lowFuel],
     ['warm', 'Warmth', trip.warm, trip.warm < 0.22],
-    ['hunger', 'Hunger', trip.hunger, trip.hunger > 0.7],
-    ['fatigue', 'Fatigue', trip.fatigue, trip.fatigue > 0.7],
+    ['hunger', 'Food', 1 - trip.hunger, trip.hunger > 0.7],
+    ['fatigue', 'Energy', 1 - trip.fatigue, trip.fatigue > 0.7],
   ];
   const bars = meters.map(
     ([icon, name, value, warn]) =>
@@ -250,11 +257,9 @@ function updatePhone(near, next) {
 }
 
 export function updateHud() {
-  const { trip, here, weather, road, world } = game;
+  const { trip, here, weather, world } = game;
   const near = nearestStop();
-  const next = road.stops.find(
-    (stop) => stop.s > trip.s + 25 && (stop.type === 'town' || stop.type === 'view'),
-  );
+  const next = nextPlace();
   game.near = near;
   const canStop = game.mode === 'ride' && !game.crash && inSight(near);
   game.stopState = canStop ? stopState(near) : '';
@@ -290,6 +295,7 @@ const KEY_LIST = [
   [['rope'], 'tow rope'],
   [['radio'], 'radio station'],
   [['use'], 'stop, get up'],
+  [['wheel'], 'quick wheel'],
   [['view'], 'camera'],
   [['map'], 'map'],
 ];

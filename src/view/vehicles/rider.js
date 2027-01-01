@@ -941,7 +941,7 @@ export function makeRider({ body, steer, has, P }) {
   // ---------- poses
   const PIVOT = vec(0, 0.95, 0.3); // the hips: everything tumbles around this point
   let firstPerson = false; // seen through the rider's eyes: the shoulders stay in line with the bike
-  const blend = { accel: 0, lean: 0, foot: 0, tuck: 0, stand: 0, hand: 0, visor: 0, shift: 0 };
+  const blend = { accel: 0, lean: 0, foot: 0, walk: 0, tuck: 0, stand: 0, hand: 0, visor: 0, shift: 0 };
   const approach = (key, target, dt, rate) =>
     (blend[key] = lerp(blend[key], target, 1 - Math.exp(-dt * rate)));
 
@@ -1112,14 +1112,16 @@ export function makeRider({ body, steer, has, P }) {
     );
     torso.rotation.set(
       (-blend.tuck * 0.2 + blend.foot * 0.05 - push * 0.011) * riding + breath - LEAN * upright,
-      -blend.lean * 0.16 * riding,
+      (blend.walk * 0.3 - blend.lean * 0.16) * riding,
       (-blend.lean * 0.24 + Math.sin(t * 5.1) * 0.004 * clamp(speed / 12)) * riding,
     );
     const glance = Math.sin(t * 0.31) * (0.08 + upright * 0.5) * (1 - limp) * (1 - blend.visor);
     const steer = state.steer || 0;
     head.rotation.set(
       (blend.tuck * 0.2 + push * 0.01) * riding - breath + held.tilt * 0.34,
-      (-blend.lean * 0.42 - steer * 0.25) * riding + glance + (state.lookBack || 0) * 1.15,
+      (-blend.lean * 0.42 - steer * 0.25) * riding +
+        glance +
+        Math.max(state.lookBack || 0, blend.walk * 0.8) * 1.15,
       blend.lean * 0.8 * riding,
       'YXZ',
     );
@@ -1132,12 +1134,22 @@ export function makeRider({ body, steer, has, P }) {
 
   function poseLeg(i, side, state, limp, upright) {
     const { time: t, crash } = state;
-    const step = i === 0 ? blend.foot : 0;
+    const step = i === 0 ? blend.foot : blend.walk;
     const eased = step * step * (3 - 2 * step);
     const hip = vec(side * 0.095 + blend.lean * 0.05 * (1 - upright), 0.935, 0.28);
-    const foot3 = vec(side * 0.205, 0.377, 0.17).lerp(vec(-0.3, 0.098, 0.09), eased); // footpeg or ground
+    const foot3 = vec(side * 0.205, 0.377, 0.17).lerp(vec(side * 0.3, 0.098, 0.09), eased); // footpeg or ground
     foot3.y += Math.sin(eased * Math.PI) * 0.07;
-    foot3.x -= Math.sin(eased * Math.PI) * 0.06;
+    foot3.x += side * Math.sin(eased * Math.PI) * 0.06;
+    let heel = 0;
+    if (blend.walk > 0.01) {
+      // pushing back: a planted foot moves forward under the rider, then swings behind again
+      const cycle = ((state.walkPhase || 0) + i * 0.5) % 1;
+      const planted = cycle < 0.55;
+      const way = planted ? lerp(1, -1, cycle / 0.55) : -Math.cos(((cycle - 0.55) / 0.45) * Math.PI);
+      const raised = planted ? 0 : Math.sin(((cycle - 0.55) / 0.45) * Math.PI);
+      foot3.lerp(vec(side * 0.27, 0.115 + Math.abs(way) * 0.02 + raised * 0.1, 0.2 + way * 0.23), blend.walk);
+      heel = (0.1 + Math.max(0, way) * 0.35 + raised * 0.2) * blend.walk;
+    }
     const hit = crash || upright > 0.05 ? null : blow(state.gesture);
     const kicking = hit?.kind === 'kick' && hit.side === side ? hit : null;
     if (kicking)
@@ -1156,7 +1168,12 @@ export function makeRider({ body, steer, has, P }) {
     foot[i].position.copy(solveLimb(thigh[i], shin[i], hip, foot3, 0.43, 0.44, pole));
     // the left toe works the gear lever: under it to go up, on top of it to go down
     const toe = i === 0 ? blend.shift * 0.34 * (1 - eased) * (1 - upright) : 0;
-    foot[i].rotation.set(-0.06 * (1 - eased) * (1 - upright) + toe, -side * (0.12 + eased * 0.12), 0, 'YXZ');
+    foot[i].rotation.set(
+      -0.06 * (1 - eased) * (1 - upright) + toe - heel,
+      -side * (0.12 + eased * 0.12),
+      0,
+      'YXZ',
+    );
   }
 
   function poseArm(i, side, state, limp, upright) {
@@ -1245,6 +1262,7 @@ export function makeRider({ body, steer, has, P }) {
       approach('accel', state.motion.accel, dt, 6);
       approach('lean', state.footDown || firstPerson ? 0 : state.lean, dt, 6);
       approach('foot', state.footDown ? 1 : 0, dt, state.footDown ? 7 : 5);
+      approach('walk', state.walking ? 1 : 0, dt, 8);
       approach('tuck', clamp((state.speed - 14) / 22), dt, 2);
       approach('hand', gesture && HAND_PATHS[gesture.name] ? 1 : 0, dt, 9);
       // the helmet opens before the hand arrives and closes once it has left

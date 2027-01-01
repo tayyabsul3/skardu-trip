@@ -106,8 +106,9 @@ export function cleanSlide(slide) {
   return { id, clear, helping: helping === true };
 }
 
-/** Vehicles travel as a flat list: the sender's time, then these numbers for each vehicle. */
-export const VEHICLE_FIELDS = ['key', 'claim', 'model', 'dir', 's', 'speed', 'aside'];
+/** Vehicles travel as a flat list: the sender's time, then these numbers for each vehicle.
+ *  fall: seconds since its rider was knocked off, negative to the left, 0 when riding. */
+export const VEHICLE_FIELDS = ['key', 'claim', 'model', 'dir', 's', 'speed', 'aside', 'fall'];
 const MAX_VEHICLES = 40;
 export const isTraffic = (list) =>
   Array.isArray(list) &&

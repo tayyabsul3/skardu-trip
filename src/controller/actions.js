@@ -102,6 +102,8 @@ const RIDING = {
     else if (game.stopState === 'here') openStop(game.near);
     else if (game.trip.fuel <= 0) askForPetrol();
   },
+  chai: () => (game.trip.cups ? drinkChai(game.trip) : toast('Thermos khaali hai.', 1800)),
+  snack: () => (game.trip.snacks ? eatSnack(game.trip) : toast('Dry fruit khatam.', 1800)),
   view: () => showView((game.view + 1) % VIEWS.length),
   refresh() {
     const { trip } = game;
@@ -113,6 +115,7 @@ const RIDING = {
   },
   photo: () => togglePhotoMode(),
   horn() {
+    if (game.cheats.jump && !(game.hop?.up > 0.05)) game.leap = true;
     game.hornTime = 0.22; // even a quick tap is heard
     playAction('horn');
   },

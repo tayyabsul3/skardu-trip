@@ -69,7 +69,7 @@ view.onpointerdown = (event) => {
   view.setPointerCapture(event.pointerId);
 };
 view.onpointermove = (event) => {
-  if (!orbit.drag) return;
+  if (!orbit.drag || game?.wheel) return;
   turnCamera(event.movementX * 0.005, event.movementY * 0.004);
   orbit.idle = 2.5;
 };
@@ -133,7 +133,7 @@ function padWhileRiding(hit, lookX, lookY, dt) {
     if (hit(4)) act('gearDn');
   }
   if (hit(START)) game.mode === 'photo' ? togglePhotoMode() : pause();
-  if (!lookX && !lookY) return;
+  if (game.wheel || (!lookX && !lookY)) return;
   turnCamera(lookX * dt * 2.6, lookY * dt * 1.6);
   orbit.idle = 1.2;
 }
@@ -142,7 +142,7 @@ export function pollGamepad(dt) {
   const device = [...(navigator.getGamepads?.() || [])].find((g) => g?.connected && g.mapping === 'standard');
   pad.on = !!device;
   if (!device) {
-    Object.assign(pad, { go: 0, brake: 0, steer: 0, slide: false, boost: false, horn: false });
+    Object.assign(pad, { go: 0, brake: 0, steer: 0, slide: false, boost: false, horn: false, wheel: false });
     return;
   }
   const pressed = device.buttons.map((button) => button.pressed);
@@ -157,6 +157,9 @@ export function pollGamepad(dt) {
     slide: !manual && pressed[4],
     boost: pressed[manual ? 11 : 5],
     horn: pressed[2],
+    wheel: pressed[10],
+    lookX,
+    lookY,
   });
   if (menu.isOpen) padInMenu(hit, stickY, dt);
   else if (game.mode === 'menu') {

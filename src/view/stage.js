@@ -116,7 +116,8 @@ export function applySettings(id) {
 
   if (!game) return;
   applyShadows();
-  game.traffic.max = SET.vehicles;
+  game.traffic.amount = (SET.traffic / 100) * (game.cheats.traffic ?? 1);
+  game.traffic.rush = game.cheats.rush ?? 1;
   game.map.north = SET.north;
   if (game.mode === 'menu') {
     redrawBehindMenu();

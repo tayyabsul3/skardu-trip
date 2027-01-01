@@ -254,6 +254,32 @@ kbd {
   text-align: center;
 }
 
+.cheats {
+  background: #15181a;
+  color: var(--white);
+}
+.cheats .wide {
+  margin-top: 16px;
+}
+.cheats dl {
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 330px), 1fr));
+  gap: 22px 40px;
+  margin-bottom: 0;
+}
+.cheats code {
+  color: var(--yellow);
+  font: inherit;
+  letter-spacing: 0.06em;
+}
+.cheats i {
+  padding: 3px 8px 1px;
+  border-radius: 4px;
+  background: #33393c;
+  font-size: 13px;
+  font-style: normal;
+  font-weight: 600;
+}
+
 .friends {
   display: grid;
   grid-template-columns: 1.25fr 1fr;
@@ -324,7 +350,7 @@ footer {
     padding-bottom: 300px;
   }
   .shots,
-  dl,
+  .ride dl,
   .friends,
   .build ul {
     grid-template-columns: minmax(0, 1fr);

@@ -1,6 +1,6 @@
 import { BIKES } from '../vehicles/bike.js';
 import { SET, keep } from '../../model/settings.js';
-import { clamp } from '../../model/world.js';
+import { plannerMap } from './plannerMap.js';
 import { CODE_LENGTH, MAX_RIDERS, cleanName, newCode, readCode } from '../../net/protocol.js';
 export const ITEMS = {
   jacket: ['Warm jacket', 'Slower heat loss'],
@@ -172,91 +172,10 @@ export async function planner(element, onGo, onBack, friends = null) {
       draw();
     }
   };
+  const map = plannerMap(canvas, world, R, reliefImage);
   const paint = () => {
     frameRequest = requestAnimationFrame(paint);
-    const dpr = Math.min(devicePixelRatio, 2);
-    const width = canvas.clientWidth * dpr;
-    const height = canvas.clientHeight * dpr;
-    if (canvas.width !== width || canvas.height !== height) {
-      canvas.width = width;
-      canvas.height = height;
-    }
-    if (!width) return;
-    const ctx = canvas.getContext('2d');
-    const worldWidth = world.W * world.cell;
-    const worldDepth = world.H * world.cell;
-    const west = Math.min(...R.kkh.x);
-    const east = Math.max(...R.kkh.x);
-    const north = Math.min(...R.kkh.z);
-    const south = Math.max(...R.kkh.z);
-    const scale = Math.max(
-      width / worldWidth,
-      height / worldDepth,
-      Math.min((width * 0.86) / (east - west), (height * 0.8) / (south - north)),
-    );
-    const offsetX = clamp(width * 0.5 - ((west + east) / 2) * scale, width - worldWidth * scale, 0);
-    const offsetZ = clamp(height * 0.54 - ((north + south) / 2) * scale, height - worldDepth * scale, 0);
-    ctx.drawImage(reliefImage, offsetX, offsetZ, worldWidth * scale, worldDepth * scale);
-    ctx.lineJoin = ctx.lineCap = 'round';
-    const toScreen = (line, i) => [offsetX + line.x[i] * scale, offsetZ + line.z[i] * scale];
-    ctx.strokeStyle = 'rgba(38,120,132,.75)';
-    ctx.lineWidth = 1.8 * dpr;
-    for (const river of world.rivers) {
-      ctx.beginPath();
-      for (let i = 0; i < river.x.length; i += 6) ctx.lineTo(...toScreen(river, i));
-      ctx.stroke();
-    }
-    for (const name of ['kkh', 'babusar'].sort((point) => (point === choice.route ? 1 : -1))) {
-      const road = R[name];
-      const selected = name === choice.route;
-      const drawn = selected ? Math.min(1, (performance.now() - openedAt) / 2200) : 1;
-      const points = (road.x.length * drawn) | 0;
-      for (const [lineWidth, stroke] of selected
-        ? [
-            [8, '#fbf5e6'],
-            [4.5, '#b4482a'],
-          ]
-        : [[3, 'rgba(20,33,31,.35)']]) {
-        ctx.lineWidth = lineWidth * dpr;
-        ctx.strokeStyle = stroke;
-        ctx.beginPath();
-        for (let i = 0; i < points; i += 3) ctx.lineTo(...toScreen(road, i));
-        ctx.stroke();
-      }
-      if (selected)
-        for (const t of road.towns) {
-          if (t.i > points) continue;
-          const [x, y] = toScreen(road, t.i);
-          const mainTowns = [
-            'Pindi',
-            'Skardu',
-            'Babusar Top',
-            'Chilas',
-            'Naran',
-            'Abbottabad',
-            'Besham',
-            'Dasu',
-            'Jaglot',
-          ].includes(t.n);
-          ctx.fillStyle = '#fbf5e6';
-          ctx.strokeStyle = '#14211f';
-          ctx.lineWidth = 1.5 * dpr;
-          ctx.beginPath();
-          ctx.arc(x, y, (mainTowns ? 5 : 3) * dpr, 0, 7);
-          ctx.fill();
-          ctx.stroke();
-          if (!mainTowns) continue;
-          ctx.font = `700 ${14 * dpr}px "Avenir Next",sans-serif`;
-          const onLeft = x > width * 0.8;
-          ctx.textAlign = onLeft ? 'right' : 'left';
-          ctx.lineWidth = 4 * dpr;
-          ctx.strokeStyle = 'rgba(251,245,230,.9)';
-          const textX = x + (onLeft ? -10 : 10) * dpr;
-          ctx.strokeText(t.n, textX, y + 5 * dpr);
-          ctx.fillStyle = '#14211f';
-          ctx.fillText(t.n, textX, y + 5 * dpr);
-        }
-    }
+    map.draw(choice.route, (performance.now() - openedAt) / 2200);
   };
   draw();
   paint();

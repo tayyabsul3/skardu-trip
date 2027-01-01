@@ -79,8 +79,9 @@ export async function loadData(route, base = './data/') {
   return { w, r, dem, route };
 }
 
-/** The map before tools/route.mjs is 1:10. The game is this many times larger: 10 makes one unit a real metre. */
-export const STRETCH = 10;
+/** The map before tools/route.mjs is 1:10. The game is this many times larger: 10 would be
+ * as long as the real road, 5 is half of that, about three hours to Skardu. */
+export const STRETCH = 5;
 
 /** Where each town was on map 3, in points along the road. */
 const OLD_TOWNS = {
@@ -178,20 +179,70 @@ const MAP_4_TOWNS = {
   },
 };
 
+/** The same on map 5, which was as long as the real road. */
+const MAP_5_TOWNS = {
+  babusar: {
+    Pindi: 508,
+    'Qasim Base': 1320,
+    Saddar: 1719,
+    Tarnol: 3705,
+    Taxila: 5488,
+    'Hasan Abdal': 7185,
+    Haripur: 11636,
+    Havelian: 14587,
+    Abbottabad: 16582,
+    Mansehra: 19442,
+    Balakot: 24049,
+    Kaghan: 31135,
+    Naran: 33954,
+    'Lulusar Lake': 40042,
+    'Babusar Top': 41820,
+    Chilas: 46283,
+    'Raikot Bridge': 52462,
+    Jaglot: 55995,
+    Astak: 67254,
+    Kachura: 73852,
+    Skardu: 77441,
+  },
+  kkh: {
+    Pindi: 508,
+    'Qasim Base': 1320,
+    Saddar: 1719,
+    Tarnol: 3705,
+    Taxila: 5488,
+    'Hasan Abdal': 7185,
+    Haripur: 11636,
+    Havelian: 14587,
+    Abbottabad: 16581,
+    Mansehra: 19439,
+    Battagram: 27824,
+    Besham: 34131,
+    Dasu: 43524,
+    Chilas: 59692,
+    'Raikot Bridge': 66607,
+    Jaglot: 70140,
+    Astak: 81387,
+    Kachura: 87983,
+    Skardu: 91572,
+  },
+};
+
+const LATER_TOWNS = { 4: MAP_4_TOWNS, 5: MAP_5_TOWNS };
+
 /**
  * Where a distance saved on an older map is now: at the same share of the way between two towns.
  * Map 1 began in Saddar at 1:10. Map 2 began where the trip starts now, map 3 had the real turns up to Hasan Abdal, map 4
- * had them everywhere.
+ * had them everywhere, map 5 was twice as long.
  */
 export function movedDistance(world, s, map) {
   const END = 1504; // where the real turns ended on map 3
   const OLD_END = 1482; // the same place on map 2
   let old = s / world.step;
-  if (map !== 3 && map !== 4) {
+  if (!LATER_TOWNS[map] && map !== 3) {
     if (map !== 2) old = (old + 169) * 2;
     old = old < OLD_END ? (old / OLD_END) * END : old - OLD_END + END;
   }
-  const towns = (map === 4 ? MAP_4_TOWNS : OLD_TOWNS)[world.route];
+  const towns = (LATER_TOWNS[map] || OLD_TOWNS)[world.route];
   const known = world.r.towns.filter((town) => towns[town.n]).map((town) => [towns[town.n], town.i]);
   let from = [0, 0];
   for (const to of known) {

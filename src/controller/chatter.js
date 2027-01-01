@@ -1,7 +1,11 @@
-// What people on the road say: shown in Roman Urdu, spoken in Urdu (or Hindi when the browser has no Urdu voice)
+// What people on the road say, in Roman Urdu on the screen. They can also say it aloud, in Urdu or Hindi, but that is
+// switched off for now, see SPOKEN
+import { REMARKS } from '../model/remarks.js';
 import { SET } from '../model/settings.js';
 import { speak } from '../view/audio/voices.js';
 import { toast } from '../view/ui/hud.js';
+
+const SPOKEN = false; // the voices rest until there are good recordings
 
 // [on screen, Urdu, Hindi, mood, only for this bike]. The first line of "cut" is cut-1: a clip of that name
 // replaces the voice. Drivers only speak when you ride badly: kindly at first, then angrily.
@@ -130,10 +134,24 @@ const LINES = {
     ],
   ],
 };
-const PAUSE = { cut: 9, cutBig: 9, wrongSide: 7, person: 5 }; // seconds before anyone speaks up again
+const PAUSE = {
+  ...{ cut: 9, cutBike: 9, cutBig: 9, wrongSide: 7, person: 5, stall: 4, animal: 4 },
+  ...{ horn: 10, tailgate: 10, blocking: 10, fastTown: 14, noLights: 12 },
+}; // seconds before anyone speaks up again
 const TEMPER_LASTS = 45; // seconds of good riding until the road forgives you
 
-const lastLine = {};
+/** Every line for a kind of bad riding: { id, text, mood }, some with a voice and some for one bike only. */
+function linesFor(kind) {
+  const voiced = (LINES[kind] || []).map(([text, urdu, hindi, mood, only], i) => ({
+    ...{ id: `${kind}-${i + 1}`, text, urdu, hindi, mood, only },
+  }));
+  const more = Object.entries(REMARKS[kind] || {}).flatMap(([mood, texts]) =>
+    texts.map((text) => ({ id: text, text, mood })),
+  );
+  return [...voiced, ...more];
+}
+
+const recent = {}; // kind -> the lines heard last, so they do not repeat soon
 let quietUntil = 0;
 let temper = 0; // how many times you rode badly lately
 let lastFault = -TEMPER_LASTS;
@@ -146,14 +164,15 @@ export function say(kind, duration = 2400, bike) {
   temper = now - lastFault > TEMPER_LASTS ? 1 : temper + 1;
   lastFault = now;
   const angry = Math.random() < (temper > 2 ? 0.8 : 0.25);
-  const possible = LINES[kind]
-    .map(([text, urdu, hindi, mood, only], i) => ({ id: `${kind}-${i + 1}`, text, urdu, hindi, mood, only }))
-    .filter(({ id, only }) => id !== lastLine[kind] && (!only || only === bike));
+  const all = linesFor(kind).filter(({ only }) => !only || only === bike);
+  const heard = (recent[kind] ||= []);
+  const possible = all.filter(({ id }) => !heard.includes(id));
   const fitting = possible.filter(({ mood }) => (mood === 'angry') === angry);
   const choices = fitting.length ? fitting : possible;
   const line = choices[Math.floor(Math.random() * choices.length)];
-  lastLine[kind] = line.id;
+  heard.push(line.id);
+  if (heard.length > all.length / 2) heard.shift();
   toast(line.text, duration);
-  if (SET.voices && SET.effectsOn && !(SET.bgmute && document.hidden))
+  if (SPOKEN && line.urdu && SET.voices && SET.effectsOn && !(SET.bgmute && document.hidden))
     speak(line, (SET.master / 100) * Math.min(1, SET.fx / 100));
 }

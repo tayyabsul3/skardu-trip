@@ -1,16 +1,19 @@
 // The game on one address for everyone: serves the built files in dist/ and runs the multiplayer rooms.
-// Start with `npm start`. PORT chooses the port
+// Start with `npm start`. PORT chooses the port, HTTPS_PORT adds a second, secure address for your own Wi-Fi
 import { createReadStream } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { createServer as createSecureServer } from 'node:https';
 import { networkInterfaces } from 'node:os';
 import { extname, join, normalize, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
+import { certificate } from './certificate.js';
 import { attachRooms } from './rooms.js';
 
 const PORT = +process.env.PORT || 8080;
+const HTTPS_PORT = +process.env.HTTPS_PORT || 0;
 const ROOT = fileURLToPath(new URL('../dist', import.meta.url));
 const TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -81,11 +84,26 @@ const server = createServer(async (request, response) => {
 });
 
 /** This computer's Wi-Fi addresses, for the invite link when the host plays on localhost. */
-const wifiUrls = () =>
+const wifiAddresses = () =>
   Object.values(networkInterfaces())
     .flat()
     .filter((address) => address.family === 'IPv4' && !address.internal)
-    .map((address) => `http://${address.address}:${PORT}/`);
+    .map((address) => address.address);
+let secure = null;
+const wifiUrls = () =>
+  wifiAddresses().map((address) =>
+    secure ? `https://${address}:${HTTPS_PORT}/` : `http://${address}:${PORT}/`,
+  );
+
+if (HTTPS_PORT) {
+  const pair = await certificate(wifiAddresses());
+  // the same game and the same rooms, whichever address a player opens
+  secure = pair && createSecureServer(pair, (...request) => server.emit('request', ...request));
+  secure?.on('upgrade', (...upgrade) => server.emit('upgrade', ...upgrade));
+  secure?.listen(HTTPS_PORT, process.env.HOST, () =>
+    console.log(`With voice chat: ${wifiUrls().join('  ')}`),
+  );
+}
 
 attachRooms(server, process.env.RENDER ? undefined : wifiUrls); // online the page address is the link
 server.listen(PORT, process.env.HOST, () => console.log(`Skardu Trip on http://localhost:${PORT}`));

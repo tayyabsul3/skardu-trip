@@ -82,7 +82,7 @@ export class Road {
     const sorted = [...stops].sort((a, b) => a.s - b.s);
     for (let i = 0; i < sorted.length - 1; i++) {
       const gap = sorted[i + 1].s - sorted[i].s;
-      const count = Math.floor(gap / 11000);
+      const count = Math.floor(gap / 8000);
       for (let j = 1; j <= count; j++) {
         let base = sorted[i].s + (gap * j) / (count + 1) + (R() - 0.5) * 300;
         let best = base;

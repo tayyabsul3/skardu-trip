@@ -169,10 +169,4 @@ for n, v in R.items():
 json.dump(dict(W=W, H=H, cell=CELL, vs=VS, k=K, lon0=LON0, lat1=LAT1, cx=CX, cy=CY, lakes=LK,
     rivers=[dict(n=r['n'], rw=r['rw'], x=np.round(r['P'][:, 0], 1).tolist(), z=np.round(r['P'][:, 1], 1).tolist(), h=np.round(r['h'], 2).tolist()) for r in rivers]), open(f'{out}/world.json', 'w'), separators=(',', ':'))
 
-# ---------- shaded relief for the planner map
-from scipy.ndimage import zoom
-f = 1100 / W; e = zoom(gaussian_filter1d(gaussian_filter1d(dem, .8, 0), .8, 1), f, order=1); gy_, gx_ = np.gradient(e, 160 / f)
-sh = np.clip((1 + .9 * (-gx_ * -.7 - gy_ * -.7) * 1.6) / np.sqrt(1 + (gx_**2 + gy_**2) * 2.2), 0, 1.7)
-stops = np.array([[300, 178, 176, 132], [1000, 158, 163, 116], [2200, 165, 152, 112], [3300, 182, 162, 130], [4300, 214, 203, 184], [5200, 246, 244, 238], [8200, 255, 255, 255]], float)
-col = np.stack([np.interp(e, stops[:, 0], stops[:, i]) for i in (1, 2, 3)], -1) * (sh[..., None] * .75 + .28)
-Image.fromarray(np.clip(col, 0, 255).astype(np.uint8)).save(f'{out}/relief.jpg', quality=84); print('relief ok')
+# the shaded map of the planner is made from these files by tools/relief.mjs

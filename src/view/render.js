@@ -76,12 +76,14 @@ function animateBike(dt, lampLevel) {
   // friends see exactly what is drawn here
   game.shownLean = lean;
   game.shownLamp = lampLevel;
+  const walking = game.mode === 'ride' && !game.crash ? game.walking || 0 : 0;
   game.footDown = parked ? stopTime > 1.6 : trip.v < 0.7;
   bike.animate(dt, {
     motion,
     lean,
     time: weather.t,
-    wheelSpeed: game.mode === 'photo' ? 0 : trip.v,
+    wheelSpeed: game.mode === 'photo' ? 0 : trip.v - walking,
+    walking,
     speed: trip.v,
     kmh: trip.v * SPEED_TO_KMH,
     steer: motion.steerAngle * 2,
@@ -278,6 +280,7 @@ export function render(dt) {
   terrain.update(here, camera);
   road.update(trip.s);
   game.birds.update(dt, here, U.uNight.value, weather.cur.rain);
+  game.contact.update();
   updateParticles(dt, pose, isParked());
   updatePostEffects(dt, pose.speed);
   updateSound(dt);

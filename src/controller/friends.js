@@ -239,6 +239,11 @@ function blended(states, time) {
 }
 
 // ---------- models
+/** The bikes of friends close enough to see well. */
+export function* friendModels() {
+  for (const { isNear, detailed, state } of bodies.values())
+    if (isNear && detailed?.root.visible && !state?.crashSide) yield detailed.root;
+}
 const bodies = new Map(); // rider id -> { rider, state, point, detailed, simple, tag, slope }
 
 function addBody(rider) {
@@ -295,13 +300,27 @@ function place(body, root, dt) {
   root.rotation.set(Math.atan(body.slope), heading - state.slip, lean, 'YXZ');
 }
 
-function animate({ detailed, state }, dt) {
+/** How fast they push their bike backwards, seen from how it moves. */
+function walkingPace(body, dt) {
+  const { state, was } = body;
+  body.was = { s: state.s, d: state.d };
+  if (!was || !state.footDown || dt <= 0) return (body.walking = 0);
+  const back = -((state.s - was.s) * Math.cos(state.heading) + (state.d - was.d) * Math.sin(state.heading));
+  const pace = clamp(back / dt, 0, 2);
+  body.walking = lerp(body.walking || 0, pace, 1 - Math.exp(-dt * 8));
+  return body.walking > 0.2 ? body.walking : 0;
+}
+
+function animate(body, dt) {
+  const { detailed, state } = body;
+  const walking = walkingPace(body, dt);
   const gesture = GESTURE_NAMES[state.gesture];
   detailed.animate(dt, {
     motion: state,
     lean: state.lean,
     time: game.weather.t,
-    wheelSpeed: state.v,
+    wheelSpeed: state.v - walking,
+    walking,
     speed: state.v,
     kmh: state.v * SPEED_TO_KMH,
     steer: state.steer * 2,

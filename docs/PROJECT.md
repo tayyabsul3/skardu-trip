@@ -6,28 +6,28 @@ A 3D motorbike trip from Rawalpindi to Skardu in the browser. You ride, refuel, 
 
 ## What it is built with
 
-| Tool | What for | Where |
-| ---- | -------- | ----- |
-| JavaScript (ES modules) | everything, no framework | `src/`, `server/` |
-| [three.js](https://threejs.org) | 3D drawing with WebGL | `src/view/` |
-| [Vite](https://vite.dev) | dev server and build | `vite.config.js` |
-| [ws](https://github.com/websockets/ws) | WebSockets for multiplayer rooms | `server/rooms.js` |
-| Web Worker | builds the ground without freezing the game | `src/view/world/worker.js` |
-| Web Audio, speech | engine, horn, music, road chatter | `src/view/audio/` |
-| localStorage | saves and settings | `src/model/save.js`, `settings.js` |
-| OpenStreetMap, OSRM, AWS Terrain Tiles | real roads, rivers and heights | `public/data/`, made by `tools/` |
+| Tool                                   | What for                                    | Where                              |
+| -------------------------------------- | ------------------------------------------- | ---------------------------------- |
+| JavaScript (ES modules)                | everything, no framework                    | `src/`, `server/`                  |
+| [three.js](https://threejs.org)        | 3D drawing with WebGL                       | `src/view/`                        |
+| [Vite](https://vite.dev)               | dev server and build                        | `vite.config.js`                   |
+| [ws](https://github.com/websockets/ws) | WebSockets for multiplayer rooms            | `server/rooms.js`                  |
+| Web Worker                             | builds the ground without freezing the game | `src/view/world/worker.js`         |
+| Web Audio, speech                      | engine, horn, music, road chatter           | `src/view/audio/`                  |
+| localStorage                           | saves and settings                          | `src/model/save.js`, `settings.js` |
+| OpenStreetMap, OSRM, AWS Terrain Tiles | real roads, rivers and heights              | `public/data/`, made by `tools/`   |
 
 ## How it is organised
 
 Model, View, Controller, without a library:
 
-| Folder | Job | Examples |
-| ------ | --- | -------- |
-| `src/model/` | facts and rules, no drawing | `state` (the running trip), `world` (road and height maths), `regions` (the look and condition of each place), `potholes`, `ride` (bike physics), `save`, `settings`, `story` |
-| `src/controller/` | what happens, and when | `input`, `actions`, `simulation` (one step of riding), `traffic`, `crash`, `needs` (petrol, hunger), `stops`, `friends`, `together` |
-| `src/view/` | what you see and hear | `render`, `camera`, `ui/` (dials, menus, map), `world/` (road, streets, trees, weather), `vehicles/`, `engine/` (shaders, effects), `audio/` |
-| `src/net/` | messages between friends | `protocol`, `room` |
-| `server/` | multiplayer server | `rooms`, `start` (game and rooms on one port) |
+| Folder            | Job                         | Examples                                                                                                                                                                      |
+| ----------------- | --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/model/`      | facts and rules, no drawing | `state` (the running trip), `world` (road and height maths), `regions` (the look and condition of each place), `potholes`, `ride` (bike physics), `save`, `settings`, `story` |
+| `src/controller/` | what happens, and when      | `input`, `actions`, `simulation` (one step of riding), `traffic`, `crash`, `needs` (petrol, hunger), `stops`, `friends`, `together`                                           |
+| `src/view/`       | what you see and hear       | `render`, `camera`, `ui/` (dials, menus, map), `world/` (road, streets, trees, weather), `vehicles/`, `engine/` (shaders, effects), `audio/`                                  |
+| `src/net/`        | messages between friends    | `protocol`, `room`                                                                                                                                                            |
+| `server/`         | multiplayer server          | `rooms`, `start` (game and rooms on one port)                                                                                                                                 |
 
 `src/main.js` starts the game and runs the frame loop.
 
@@ -44,7 +44,7 @@ The split is by job, not strict: some controllers show a message through `view/u
 
 - `tools/baked/*-line.json` are the real road lines from Pindi to Skardu.
 - `node tools/route.mjs` turns them into the road, bridges and rivers of the game, `node tools/streets.mjs` into the streets on the map.
-- The world is real size: one unit is one metre.
+- The world is half the real distance: one unit is two metres.
 - Everything built beside the road is solid: `world/solids.js` keeps the footprints, `controller/collide.js` tests the bike against them.
 - `view/world/areaBuildings.js` holds the buildings that belong to one area. Colours such as `'b#8a4f3a'` also choose a surface (brick, stone, plaster, tin, wood), see `SURFACES` in `engine/kit.js`.
 - `src/model/regions.js` decides the building style, road damage, dust and median for every point.
