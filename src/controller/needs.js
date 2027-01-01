@@ -1,10 +1,14 @@
 // Petrol, warmth, hunger, fatigue and punctures
-import { clamp, STRETCH } from '../model/world.js';
+import { clamp, smooth, STRETCH } from '../model/world.js';
 import { U } from '../view/engine/gfx.js';
 import { HARD, SET } from '../model/settings.js';
 import { SCALE, game, packed } from '../model/state.js';
 import { formatDistance, keyLabel, toast } from '../view/ui/hud.js';
 import { fadeThrough, passHours } from './time.js';
+
+/** How fast you get hungry and tired: about one meal every second day, or every 45 minutes of riding. */
+const APPETITE = 3;
+const HOT = { from: 33, to: 41 }; // degrees: the midday sun on the plains
 
 /** Show a warning once, and arm it again when things are fine. */
 function warnOnce(id, active, cleared, message) {
@@ -40,15 +44,16 @@ function updateBody(dt, difficulty) {
   const chill =
     clamp((17 - weather.temp) / 24, -0.4, 1.5) + rain * (packed('raincoat') ? 0.08 : 0.5) + snow * 0.3;
   trip.warm = clamp(trip.warm - chill * dt * 0.0042 * difficulty * (packed('jacket') ? 0.5 : 1));
-  trip.hunger = clamp(trip.hunger + dt * 0.00062 * difficulty * (trip.warm < 0.3 ? 1.4 : 1));
+  trip.hunger = clamp(trip.hunger + dt * 0.00062 * APPETITE * difficulty * (trip.warm < 0.3 ? 1.4 : 1));
 
   const thinAir = here.el > 3500;
   const tiring =
     (1.6 - bikeSpec.comfort * 0.6) *
     (1 + U.uNight.value * 0.8) *
+    (1 + smooth(HOT.from, HOT.to, weather.temp) * 0.7) *
     (trip.hunger > 0.8 ? 1.7 : 1) *
     (thinAir && !packed('meds') ? 2.4 : 1);
-  trip.fatigue = clamp(trip.fatigue + dt * 0.00034 * difficulty * tiring);
+  trip.fatigue = clamp(trip.fatigue + dt * 0.00034 * APPETITE * difficulty * tiring);
 
   warnOnce('cold', trip.warm < 0.2, trip.warm > 0.4, () => 'Ungliyan jam gayi hain. Chai dhoondein.');
   warnOnce('hunger', trip.hunger > 0.72, trip.hunger < 0.5, () =>
@@ -104,7 +109,7 @@ export function updateNeeds(dt, { throttle, boosting, offRoad }) {
   const km = trip.v * dt * 0.00105 * SCALE;
   if (trip.care > 0) trip.care -= km;
   burnPetrol(dt, km, { throttle, boosting, difficulty });
-  updateBody(dt / STRETCH, difficulty); // the road is longer, a day on it is not
+  updateBody(dt / STRETCH, difficulty); // the meters were made for the shortest road, 1:10
   if (trip.fatigue >= 1 && !game.dozed) fallAsleep();
   maybePuncture(dt / STRETCH, offRoad);
 }

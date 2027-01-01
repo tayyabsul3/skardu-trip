@@ -1,7 +1,7 @@
 // Landslides that block the road: wait for the loader, get off and help, or squeeze past on the low side
 import { clamp, noise } from '../model/world.js';
-import { REACH, rocksLeft, slidesOf } from '../model/slides.js';
-import { $, game, keys, now } from '../model/state.js';
+import { REACH, rocksLeft, slideDay, slidesOf } from '../model/slides.js';
+import { $, SCALE, game, keys, now } from '../model/state.js';
 import { SlideView } from '../view/world/slideView.js';
 import { scene, sound } from '../view/stage.js';
 import { keyLabel, toast } from '../view/ui/hud.js';
@@ -20,18 +20,19 @@ const isHelping = () => game.mode === 'ride' && !game.crash && game.trip.v < 1 &
 
 function newDay() {
   const { world, road, trip } = game;
+  const day = slideDay(trip.day);
   for (const slide of game.slides?.list || []) slide.view?.remove();
   trip.cleared = Object.fromEntries(
-    Object.entries(trip.cleared || {}).filter(([id]) => Math.floor(id / 1000) === trip.day),
+    Object.entries(trip.cleared || {}).filter(([id]) => Math.floor(id / 1000) === day),
   );
-  const list = slidesOf(world, road.stops, trip.day).map((slide) => ({
+  const list = slidesOf(world, road.stops, day).map((slide) => ({
     ...slide,
     clear: trip.cleared[slide.id] ?? 0,
     helpers: new Map(), // rider id -> when they last said they are helping
   }));
   // nothing falls on a road where someone is already riding
   if (game.slides) for (const slide of list) if (Math.abs(slide.s - trip.s) < 400) slide.clear = 1;
-  game.slides = { day: trip.day, list, sinceTold: 0 };
+  game.slides = { day, list, sinceTold: 0 };
 }
 
 /** News from a friend: how far this slide has been cleared, and whether they are lifting rocks. */
@@ -80,14 +81,42 @@ function rideOverMud(slide, dt) {
   motion.heaveRate += noise(trip.s * 1.7, trip.d) * depth * Math.min(trip.v, 8) * dt * 7;
 }
 
+const WARNING = { from: 480, slow: 1.9, fast: 0.65 }; // metres, and seconds between two rumbles
+const DUST = [0.5, 0.42, 0.32];
+/** Before you see it you feel it: the ground rumbles, dust hangs over the spot and a sign beats faster and faster. */
+function foretell(slide, dt) {
+  const sign = $('#danger');
+  const shown = !!slide && game.mode === 'ride' && !game.intro;
+  sign.hidden = !shown;
+  if (!shown) return;
+  const { trip, smoke, world } = game;
+  const distance = slide.s - trip.s;
+  const close = clamp(1 - distance / WARNING.from);
+  sign.querySelector('span').textContent = `${Math.round((distance * SCALE) / 50) * 50} m`;
+  if (Math.random() < dt * 5) {
+    const spot = world.at(slide.s + (Math.random() - 0.5) * 16, slide.up * (5 + Math.random() * 9), {});
+    smoke.emit(spot.x, spot.y + 1, spot.z, 0.3, 1.5, 0.3, 7, 6, 0.45, DUST);
+  }
+  game.untilRumble = (game.untilRumble ?? 0) - dt;
+  if (game.untilRumble > 0) return;
+  game.untilRumble = WARNING.slow + (WARNING.fast - WARNING.slow) * close;
+  sign.classList.remove('beat');
+  void sign.offsetWidth; // restarts the animation
+  sign.classList.add('beat');
+  if (trip.v < 2) return; // you have seen it
+  sound.thump(0.1 + close * 0.35);
+  game.trauma = Math.max(game.trauma || 0, 0.12 + close * 0.22);
+}
+
 /** Once per frame, in every mode except the title. */
 export function updateLandslides(dt) {
   const { trip, traffic, road, world } = game;
   if (game.mode === 'title') return;
-  if (game.slides?.day !== trip.day) newDay();
+  if (game.slides?.day !== slideDay(trip.day)) newDay();
   const { list } = game.slides;
   traffic.blocks = list.filter((slide) => slide.clear < 1);
   let closest = null;
+  let coming = null;
   for (const slide of list) {
     const distance = Math.abs(slide.s - trip.s);
     if (distance < SEEN && (slide.clear < 1 || slide.view)) {
@@ -98,6 +127,7 @@ export function updateLandslides(dt) {
       slide.view = null;
     }
     if (slide.clear >= 1) continue;
+    if (slide.s > trip.s && distance < WARNING.from && distance > REACH) coming = slide;
     if (distance < WORK_FROM) {
       work(slide, dt, isHelping());
       rideOverMud(slide, dt);
@@ -112,6 +142,7 @@ export function updateLandslides(dt) {
     }
   }
   showProgress(closest);
+  foretell(coming, dt);
 }
 
 /** For the bike: the rocks near this spot. */

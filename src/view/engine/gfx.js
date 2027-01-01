@@ -110,9 +110,22 @@ export function patch(material, options = {}) {
   material.customProgramCacheKey = () => options.key || 'base';
   return material;
 }
+/** Rim light: a bright edge where the sun or the sky shines past the bike and its rider. */
+const RIM = {
+  key: 'rim',
+  frag: {
+    opaque_fragment: `{
+      vec3 toEye = normalize(vViewPosition), sunward = (viewMatrix * vec4(uSunDir, 0.)).xyz;
+      float edge = pow(1. - clamp(dot(normal, toEye), 0., 1.), 3.);
+      float behind = smoothstep(-.3, .9, -dot(sunward, toEye)) * smoothstep(-.35, .5, dot(normal, sunward));
+      gl_FragColor.rgb += edge * (uSunCol * vSun * behind * .22 + uHorizon * .16);
+    }`,
+  },
+};
 export const std = (color, rough = 0.8, metal = 0, x = {}) =>
   patch(
     new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, envMapIntensity: 1, ...x }),
+    RIM,
   );
 
 // lacquered metal: base coat under a glossy clear coat
@@ -127,6 +140,7 @@ export const coat = (color, x = {}) =>
       envMapIntensity: 1.15,
       ...x,
     }),
+    RIM,
   );
 export const GLSL_REFL = /* glsl */ `
 uniform sampler2D uRefl; uniform mat4 uReflM; uniform vec4 uReflP; uniform float uReflK, uReflW;

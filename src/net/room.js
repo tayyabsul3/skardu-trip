@@ -13,6 +13,8 @@ import {
 } from './protocol.js';
 
 const TIMEOUT = 8000;
+/** A free server sleeps when nobody plays. It needs up to a minute to wake, so the first visitor waits for it. */
+const WAKING = { whole: 90000, attempt: 45000, pause: 1500 };
 const BEHIND = 20000; // bytes waiting to be sent
 const SNAPSHOTS = 30; // updates kept for each friend
 const JOINED_ELSEWHERE = 4001;
@@ -21,30 +23,59 @@ const REASONS = {
   full: `This room is full. ${MAX_RIDERS} riders is the limit.`,
   'other-road': 'This room is riding the other road.',
   busy: 'Too many rooms are open. Try again later.',
-  offline: 'The room server did not answer.',
+  offline: 'The room server did not answer. Check your internet and try again.',
 };
 const failure = (reason) => new Error(REASONS[reason] || REASONS.offline);
 const openSocket = () =>
   new WebSocket(`${location.protocol === 'https:' ? 'wss' : 'ws'}://${location.host}${ROOM_PATH}`);
+const isLocal = () =>
+  /^(localhost|127\.|10\.|192\.168\.|172\.(1[6-9]|2\d|3[01])\.|\[::1\])/.test(location.hostname);
+
+/** One try: an open socket, or null. */
+const tryOpen = (patience) =>
+  new Promise((resolve) => {
+    const socket = openSocket();
+    const done = (result) => {
+      clearTimeout(timer);
+      socket.onopen = socket.onclose = null;
+      if (!result) socket.close();
+      resolve(result);
+    };
+    const timer = setTimeout(() => done(null), patience);
+    socket.onopen = () => done(socket);
+    socket.onclose = () => done(null);
+  });
+
+/** An open socket. patient: keep trying while the server wakes up. */
+async function connect(patient) {
+  const end = performance.now() + WAKING.whole;
+  const waits = patient && !isLocal();
+  for (;;) {
+    const socket = await tryOpen(waits ? WAKING.attempt : TIMEOUT);
+    if (socket) return socket;
+    if (!waits || !navigator.onLine || performance.now() > end) throw failure('offline');
+    await new Promise((resolve) => setTimeout(resolve, WAKING.pause));
+  }
+}
 const seconds = () => performance.now() / 1000;
 
 /** Who is in a room and where they are going: { trip, names, full }. */
-export function lookAtRoom(code) {
+export async function lookAtRoom(code) {
+  const socket = await connect(true);
   return new Promise((resolve, reject) => {
-    const socket = openSocket();
     const timer = setTimeout(() => finish(reject, failure('offline')), TIMEOUT);
     function finish(settle, value) {
       clearTimeout(timer);
       settle(value);
       socket.close();
     }
-    socket.onopen = () => socket.send(JSON.stringify({ t: 'look', code }));
     socket.onerror = socket.onclose = () => finish(reject, failure('offline'));
     socket.onmessage = ({ data }) => {
       const message = JSON.parse(data);
       if (message.t === 'room') finish(resolve, message);
       else finish(reject, failure(message.reason));
     };
+    socket.send(JSON.stringify({ t: 'look', code }));
   });
 }
 
@@ -94,9 +125,9 @@ export class Room {
   }
 
   /** Resolves once inside. After that, lost connections are repaired in the background. */
-  join() {
+  async join(patient = true) {
+    const socket = (this.socket = await connect(patient));
     return new Promise((resolve, reject) => {
-      const socket = (this.socket = openSocket());
       socket.binaryType = 'arraybuffer';
       const fail = (reason) => {
         clearTimeout(timer);
@@ -105,10 +136,6 @@ export class Room {
         reject(Object.assign(failure(reason), { reason }));
       };
       const timer = setTimeout(() => fail('offline'), TIMEOUT);
-      socket.onopen = () => {
-        const { code, me, trip, create, key } = this;
-        this.send({ t: 'join', code, rider: me, trip, create, key });
-      };
       socket.onclose = () => fail('offline');
       socket.onmessage = ({ data }) => {
         const message = JSON.parse(data);
@@ -121,6 +148,8 @@ export class Room {
         socket.onclose = (event) => this.dropped(event.code);
         resolve(this);
       };
+      const { code, me, trip, create, key } = this;
+      this.send({ t: 'join', code, rider: me, trip, create, key });
     });
   }
 
@@ -181,7 +210,7 @@ export class Room {
     setTimeout(async () => {
       if (this.closed) return;
       try {
-        await this.join();
+        await this.join(false);
         if (this.closed) return this.socket.close();
         this.on.back();
       } catch {

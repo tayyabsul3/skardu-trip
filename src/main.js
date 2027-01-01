@@ -1,4 +1,5 @@
 // Starts the game: builds the world, then runs the frame loop
+import { endCutscene } from './view/ui/cutscene.js';
 import * as THREE from 'three';
 import { World, loadData, clamp, lerp, movedDistance, LANE } from './model/world.js';
 import { U, makeTextures, demTexture } from './view/engine/gfx.js';
@@ -9,6 +10,7 @@ import { Birds } from './view/world/birds.js';
 import { Campsite, FuelHose } from './view/world/stopProps.js';
 import { TripMap } from './view/ui/map.js';
 import { makeBike, BIKES } from './view/vehicles/bike.js';
+import { ContactShadows } from './view/vehicles/contact.js';
 import { Traffic } from './controller/traffic.js';
 import { newMotion } from './model/ride.js';
 import { album, saves } from './model/save.js';
@@ -17,12 +19,23 @@ import { $, game, now, quality, query, setGame } from './model/state.js';
 import * as stage from './view/stage.js';
 import { render } from './view/render.js';
 import { simulate, waitAtRoadside } from './controller/simulation.js';
+import { runClock } from './controller/time.js';
 import { drawProfile, isLoading, showLoading, toast, updateHud } from './view/ui/hud.js';
 import { readCode } from './net/protocol.js';
 import { checkpoint } from './controller/saving.js';
-import { fail, frameClock, menu, planTrip, startRiding } from './controller/screens.js';
+import {
+  FRIENDS_SITE,
+  fail,
+  frameClock,
+  goToFriends,
+  menu,
+  planTrip,
+  startRiding,
+} from './controller/screens.js';
 import { updateTogether } from './controller/together.js';
 import { updateLandslides } from './controller/landslides.js';
+import { timePace, updateWheel } from './controller/wheel.js';
+import './controller/cheats.js';
 import { updateRope } from './controller/rope.js';
 import { newStats } from './model/journal.js';
 import { friendSpots, joinRoom, shareMyRide, startNearFriends, wasInRoom } from './controller/friends.js';
@@ -34,7 +47,7 @@ import { STORY } from './model/story.js';
 import { VIEWS } from './view/camera.js';
 
 const HUD_INTERVAL = 0.12;
-const MAP = 5; // 5: the real line at its real length, one unit is one metre. Saves from older maps are moved along, see movedDistance()
+const MAP = 6; // 6: the real line at half its real length, one unit is two metres. Saves from older maps are moved along, see movedDistance()
 
 // ---------- building a trip
 function newTrip(plan, bikeSpec) {
@@ -93,6 +106,7 @@ function applyTestLink(world, trip, weather) {
   weather.auto = !weather.fixed;
 }
 
+const NEAR_ENOUGH = 40; // pieces of ground still missing, all far away: they are built while you ride
 /** Wait until the ground around the start is ready. */
 function buildSurroundings() {
   const { terrain, road, trip, here } = game;
@@ -104,7 +118,7 @@ function buildSurroundings() {
       road.update(trip.s, 40);
       const left = terrain.ready < 3 ? 99 : (terrain.missing ?? 99);
       showLoading('Raising the Karakoram…', 0.45 + 0.5 * clamp(1 - left / 130));
-      const done = terrain.ready === 3 && left < 6 && terrain.frame > 60 && !road.job;
+      const done = terrain.ready === 3 && left < NEAR_ENOUGH && terrain.frame > 30 && !road.job;
       if (done || performance.now() - started > 25000) resolve();
       else setTimeout(step, 12);
     };
@@ -112,8 +126,25 @@ function buildSurroundings() {
   });
 }
 
+const FILM_TIME = 4200; // milliseconds: a new ride begins with at least this much of the film
+/** The world is built meanwhile. A key or a click skips the rest of it. */
+const filmIsSeen = (begun) =>
+  new Promise((resolve) => {
+    setTimeout(resolve, FILM_TIME - (performance.now() - begun));
+    for (const type of ['keydown', 'pointerdown']) addEventListener(type, resolve, { once: true });
+  });
+
+/** While you are in the menu the files of both roads are fetched, so that a new ride finds them in the cache. */
+async function fetchAhead() {
+  for (const file of ['world.json', 'dem.bin', 'babusar.json', 'kkh.json', 'relief.jpg', 'streets.json'])
+    await fetch(`./data/${file}`, { priority: 'low' })
+      .then((response) => response.arrayBuffer())
+      .catch(() => null); // it is fetched again when it is needed
+}
+
 /** room: the friends' room for a new ride. Saved rides find theirs again by themselves. */
 async function begin(plan, save, { asTitle = false, room = null } = {}) {
+  const begun = performance.now();
   $('#plan').hidden = true;
   showLoading('Unfolding the real map…', 0.12);
   stage.sound.start();
@@ -151,6 +182,7 @@ async function begin(plan, save, { asTitle = false, room = null } = {}) {
     particles: new Puffs(scene),
     smoke: new Puffs(scene, 90),
     birds: new Birds(scene),
+    contact: new ContactShadows(scene),
     campsite: new Campsite(scene, world),
     fuelHose: new FuelHose(scene, world),
     map: new TripMap(world, road),
@@ -166,6 +198,7 @@ async function begin(plan, save, { asTitle = false, room = null } = {}) {
     throttle: 0,
     braking: false,
     boost: 1,
+    cheats: {}, // those that are on, see cheats.js
     gearRequest: 0,
     hitCooldown: 0,
     offRoad: 0,
@@ -199,14 +232,18 @@ async function begin(plan, save, { asTitle = false, room = null } = {}) {
   });
   drawProfile();
   world.at(game.trip.s, game.trip.d, game.here);
-  await buildSurroundings();
+  const isNew = !asTitle && !save && !query.has('km');
+  await Promise.all([buildSurroundings(), isNew && filmIsSeen(begun)]);
 
   stage.applySettings('all');
   stage.post.sp.cut = true;
-  $('#load').classList.add('off');
-  if (asTitle) return menu.open('title');
+  endCutscene();
+  if (asTitle) {
+    fetchAhead();
+    return menu.open('title');
+  }
   if (save) return startRiding('Chalo, phir se sarak par.');
-  startRiding(friend ? `${friend.name} ke saath safar shuru.` : STORY.Pindi);
+  startRiding(friend ? `${friend.name} ke saath safar shuru.` : STORY.Pindi, 'new');
   checkpoint(trip.s < 100 ? 'Pindi' : 'Joined the ride');
 }
 
@@ -252,22 +289,24 @@ function frame() {
   frameClock.last = time;
   if (!game || game.onHold || isLoading()) return;
 
-  const dt = Math.min(frameTime, 0.05);
-  pollGamepad(dt);
+  const passed = Math.min(frameTime, 0.05);
+  pollGamepad(passed);
   if (game.mode === 'menu' && !game.room) {
     stage.sound.bikeHorn(false);
     return stage.sound.update(SILENCE);
   }
 
+  updateWheel();
+  const dt = passed * timePace();
   advance(dt);
   render(dt);
   shareMyRide(dt);
-  sinceMap += dt;
+  sinceMap += passed;
   if (game.room && !$('#map').hidden && sinceMap > MAP_INTERVAL) {
     sinceMap = 0;
     game.map.redraw(); // friends keep moving while you look at the map
   }
-  sinceHud += dt;
+  sinceHud += passed;
   if (game.mode !== 'title' && sinceHud > HUD_INTERVAL) {
     sinceHud = 0;
     updateHud();
@@ -285,6 +324,7 @@ function advance(dt) {
   if (cameFrom && cameFrom !== 'stop') return waitAtRoadside(dt);
   game.traffic.update(dt, { ...game.trip, d: -20 }); // parked well off the road
   if (game.mode === 'stop') {
+    if (!game.room) runClock(dt); // in a room it runs in every mode, see together.js
     updateGesture(dt);
     updatePump(dt);
   }
@@ -330,9 +370,10 @@ async function showTitle(lastRide) {
 /** A new ride with friends. Without the room there is no ride, so fall back to the title. */
 async function beginWithFriends(plan, create, lastRide) {
   showLoading('Finding your friends…', 0.05);
+  const slow = setTimeout(() => showLoading('Waking the room server. This can take a minute…', 0.08), 3000);
   let room;
   try {
-    room = await joinRoom(plan, create);
+    room = await joinRoom(plan, create).finally(() => clearTimeout(slow));
   } catch (error) {
     await showTitle(lastRide);
     return toast(error.message, 8000);
@@ -342,6 +383,7 @@ async function beginWithFriends(plan, create, lastRide) {
 }
 
 async function start() {
+  if (FRIENDS_SITE && query.has('room')) return goToFriends(query.get('room'));
   stage.applySettings();
   stage.resize();
   const pending = saves.pending();
@@ -353,6 +395,9 @@ async function start() {
   else if (code) {
     await showTitle(lastRide);
     planTrip({ code });
+  } else if (query.has('friends')) {
+    await showTitle(lastRide);
+    planTrip({ code: '' });
   } else if (query.has('km'))
     await begin({
       month: +(query.get('month') || 6),

@@ -6,10 +6,12 @@ export const query = new URLSearchParams(location.search);
 
 /** Real metres in one world unit. */
 export const SCALE = 10 / STRETCH;
-/** How many times faster than real time the game clock runs. A longer road needs a slower clock. */
-export const CLOCK_SPEED = 14 / STRETCH;
+/** How many times faster than real time the game clock runs: day and night take 20 real minutes. */
+export const CLOCK_SPEED = 83;
+/** The bike covers the ground this much faster than its speedometer says. It has nothing to do with the clock. */
+const RIDE_PACE = 14 / STRETCH;
 /** World units per second -> km/h on the speedometer. */
-export const SPEED_TO_KMH = (3.6 * SCALE) / CLOCK_SPEED;
+export const SPEED_TO_KMH = (3.6 * SCALE) / RIDE_PACE;
 
 /**
  * The running trip, or null while loading.

@@ -1,4 +1,5 @@
 // Title screen, pause menu, trip map and trip planner
+import { endCutscene } from '../view/ui/cutscene.js';
 import { Menu } from '../view/ui/menu.js';
 import { planner } from '../view/ui/planner.js';
 import { saves } from '../model/save.js';
@@ -6,7 +7,8 @@ import { hush } from '../view/audio/voices.js';
 import { $, game, keys, now, orbit, query } from '../model/state.js';
 import { applySettings, camera, post, sound } from '../view/stage.js';
 import { render } from '../view/render.js';
-import { formatDistance, isLoading, showKeyHints, showLoading, toast } from '../view/ui/hud.js';
+import { endIntro, playIntro } from '../view/intro.js';
+import { formatDistance, isLoading, showKeyHints, showLoading, toast, whereAmI } from '../view/ui/hud.js';
 import { autosave, makeSave, takeThumbnail } from './saving.js';
 import { togglePhotoMode } from './photo.js';
 import { drawStopPanel } from './stops.js';
@@ -19,10 +21,11 @@ const restartClock = () => (frameClock.last = now());
 export function fail(error) {
   console.error(error);
   showLoading('Could not start: ' + error.message, 0);
+  $('#load').classList.add('failed');
 }
 
-/** From loading or the main menu into the saddle. */
-export function startRiding(message) {
+/** From loading or the main menu into the saddle. film: 'new' for the whole opening, 'back' for a short one. */
+export function startRiding(message, film = 'back') {
   game.mode = 'ride';
   game.cameraCut = true;
   game.fade = 1;
@@ -32,12 +35,22 @@ export function startRiding(message) {
   menu.close();
   $('#hud').hidden = false;
   restartClock();
-  showKeyHints();
-  toast(message, 6000);
   rejoinRoom();
+  const ready = () => {
+    showKeyHints();
+    toast(message, 6000);
+  };
+  if (query.has('km') && !query.has('intro')) return ready(); // test links start at once
+  const left = game.world.r.km.at(-1) - game.here.km;
+  playIntro(
+    film,
+    { title: game.trip.s < 1000 ? 'Pindi' : whereAmI(), line: `Skardu ${formatDistance(left)}` },
+    ready,
+  );
 }
 
 export function pause(view = 'menu') {
+  endIntro();
   if (!game || game.mode === 'title' || game.stop?.name === 'Skardu') return;
   if (game.mode !== 'menu') {
     if (game.mode === 'photo') togglePhotoMode();
@@ -68,6 +81,12 @@ export function resume() {
   if (game.mode === 'stop' && game.stop) drawStopPanel();
 }
 
+/** Set when this build stands on a host without a room server, see tools/site.mjs: rides with friends are there. */
+export const FRIENDS_SITE = import.meta.env.VITE_FRIENDS_SITE || '';
+export function goToFriends(code) {
+  location.href = FRIENDS_SITE + (code ? `?room=${encodeURIComponent(code)}` : '?friends');
+}
+
 /** friends: { code } to plan a ride with others. The code is empty when starting a new room. */
 export function planTrip(friends) {
   menu.close();
@@ -78,7 +97,17 @@ export function planTrip(friends) {
     restartClock();
     menu.open('title');
   };
-  planner($('#plan'), start, back, friends && { ...friends, look: lookAtRoom }).catch(fail);
+  // the map files are usually here already, so the loading screen only shows when they are not
+  const slow = setTimeout(() => showLoading('Unfolding the map…', 0.5), 200);
+  planner($('#plan'), start, back, friends && { ...friends, look: lookAtRoom })
+    .then(() => {
+      clearTimeout(slow);
+      endCutscene();
+    })
+    .catch((error) => {
+      clearTimeout(slow);
+      fail(error);
+    });
 }
 
 function continueTrip() {
@@ -107,7 +136,7 @@ export const menu = new Menu($('#menu'), {
   map: () => pause('map'),
   quit: quitToTitle,
   new: () => planTrip(),
-  friends: () => planTrip({ code: '' }),
+  friends: () => (FRIENDS_SITE ? goToFriends() : planTrip({ code: '' })),
   room: () => game?.room?.code,
   roomSummary,
   invite: copyInvite,

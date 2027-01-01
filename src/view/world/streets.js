@@ -127,8 +127,8 @@ function parkVehicle(road, group, model, distance, side, R) {
   const copy = source.group.clone();
   copy.visible = true;
   for (const part of [...copy.children]) {
-    if (part.material === road.materials.pools)
-      copy.remove(part); // no headlight beams
+    if (part.material === road.materials.pools || part.isGroup)
+      copy.remove(part); // no headlight beams, and nobody in the saddle
     else part.userData.shared = true;
   }
   const facing = side < 0 ? 0 : Math.PI; // traffic keeps left

@@ -25,6 +25,7 @@ export function rideRough(dt) {
 }
 
 const FALL = 9.8;
+const LEAP = 9; // upward speed of a jump, with the cheat
 const HARD_LANDING = 1.6; // units per second into the ground
 /**
  * Over a crest the ground can drop away faster than the bike falls: then it flies for a moment and lands.
@@ -34,10 +35,11 @@ export function followGround(dt) {
   const { trip, motion } = game;
   const hop = (game.hop ||= { up: 0, speed: 0 });
   const ground = (game.slope || 0) * trip.v; // how fast the ground rises under the bike
-  const speed = hop.speed - FALL * dt;
+  const speed = game.leap ? ground + LEAP : hop.speed - FALL * dt;
+  game.leap = false;
   const up = hop.up + (speed - ground) * dt;
   if (up > 0.004 && trip.v > 5) {
-    Object.assign(hop, { up: Math.min(up, 2.5), speed });
+    Object.assign(hop, { up: Math.min(up, game.cheats.jump ? 12 : 2.5), speed });
     return;
   }
   const hit = hop.up > 0.03 ? ground - speed : 0;

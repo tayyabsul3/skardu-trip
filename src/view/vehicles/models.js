@@ -7,7 +7,7 @@ import { extrude, poly } from './hard.js';
 import { rng } from '../../model/world.js';
 import { buildBicycle } from './bicycle.js';
 import { CARS, buildCar } from './cars.js';
-import { seatedPerson } from './riders.js';
+import { seatedPerson, standingPerson } from './riders.js';
 import { CHROME, GLASS, IDENTITY, TRIM, bar, luggage, pick, plate, vwheel } from './parts.js';
 
 const mesh = (geometry, material, x = 0, y = 0, z = 0, turnX = 0, turnY = 0, turnZ = 0) => {
@@ -626,6 +626,8 @@ export function buildVehicle({ model, load }, seed, road) {
   const group = new THREE.Group();
   const kit = new Kit(0.03);
   const R = rng(seed);
+  const rides = model === 'bike' || model === 'bicycle';
+  if (rides) Object.assign(kit, { people: new Kit(0.03), looks: null }).people.looks = []; // they can fall off
   let shape;
   if (model === 'truck') shape = buildTruck(kit, group, seed, R);
   else if (model === 'bike') shape = buildMotorbike(kit, load, R);
@@ -636,7 +638,24 @@ export function buildVehicle({ model, load }, seed, road) {
   else shape = buildVan(kit, model, R);
   if (!shape.lamps.built && !shape.unlit) addLamps(kit, shape.lamps); // cars bring their own
   const { solid, glow, neon } = road.materials;
-  kit.build(group, solid, glow, { ...vmats(), n: neon });
+  const paints = { ...vmats(), n: neon };
+  kit.build(group, solid, glow, paints);
+  const add = (name, parts, visible) => {
+    const people = new THREE.Group();
+    Object.assign(people, { name, visible });
+    parts.build(people, solid, glow, paints);
+    group.add(people);
+  };
+  if (rides) {
+    add('people', kit.people, true);
+    // families only wobble, children do not get thrown about
+    if (load !== 'family')
+      for (const look of kit.people.looks) {
+        const figure = new Kit(0.03);
+        standingPerson(figure, look);
+        add('fallen', figure, false);
+      }
+  }
 
   if (shape.unlit) return { group, big: false, ...shape };
   const beam = road.pool(shape.bike ? 3.4 : 5.5, shape.bike ? 11 : 15, '#ffe2b0', shape.bike ? 0.5 : 0.8);

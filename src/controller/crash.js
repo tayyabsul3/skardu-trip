@@ -34,6 +34,10 @@ const MESSAGES = {
 export function startCrash(kind, side = Math.random() < 0.5 ? -1 : 1) {
   if (game.crash) return;
   const { trip, motion } = game;
+  if (game.cheats.iron) {
+    trip.v *= 0.6;
+    return feelHit(0.8, side, { noise: 'bump', sparks: true });
+  }
   trip.stats.falls++;
   game.crash = {
     kind,
@@ -89,7 +93,7 @@ function getBackOn(d, heading) {
   game.cameraCut = true;
   Object.assign(orbit, { yaw: 0, pitch: 0 });
   post.sp.cut = true;
-  traffic.clearAround(trip.s, 30);
+  traffic.clearAround(trip, 30);
 }
 
 /** The use key: picks the bike up after a fall, or brings a stuck bike back to its lane. */

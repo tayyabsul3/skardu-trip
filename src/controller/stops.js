@@ -6,7 +6,7 @@ import { $, game, packed } from '../model/state.js';
 import { sound } from '../view/stage.js';
 import { STORY } from '../model/story.js';
 import { autosave, checkpoint } from './saving.js';
-import { fadeThrough, hoursUntil, passHours } from './time.js';
+import { fadeThrough, passHours, skipTo } from './time.js';
 import { awakeFriends } from './together.js';
 import { showPostcard, togglePhotoMode } from './photo.js';
 import { playAction } from './gestures.js';
@@ -103,6 +103,14 @@ export function openStop(stop, isCamp = false) {
   autosave();
 }
 
+const MORNING = 6;
+const EVENING = 19;
+/** Sleep through the hot day and ride at night. Friends share one night, so only when you are alone. */
+const untilEvening = (price) => {
+  const { hour } = game.trip;
+  return game.room || hour < MORNING - 1 || hour >= EVENING - 1 ? [] : [['rest', 'Rest until 7 pm', price]];
+};
+
 /** Rows of [action, label, price, disabled]. */
 function choicesFor(stop) {
   const { trip } = game;
@@ -132,8 +140,8 @@ function choicesFor(stop) {
     );
   if (stop.type === 'view')
     choices.push(['chai', 'Chai from the stall', 120], ['pakora', 'Hot pakoras', 200]);
-  if (stop.type === 'town') choices.push(['sleep', 'Hotel until 6 am', 3500]);
-  if (stop.type === 'camp') choices.push(['sleep', 'Sleep until sunrise', 0]);
+  if (stop.type === 'town') choices.push(['sleep', 'Hotel until 6 am', 3500], ...untilEvening(2000));
+  if (stop.type === 'camp') choices.push(['sleep', 'Sleep until 6 am', 0], ...untilEvening(0));
   if (stop.type === 'dhaba') choices.push(['nap', 'Rest one hour', 0]);
   choices.push(['photo', 'Take photos', 0]);
   return choices;
@@ -216,13 +224,16 @@ function releaseHandle() {
 }
 
 // ---------- panel buttons
-/** Rested and warm: the new day, with the panel still open. */
+/** Rested and warm: a new day or evening, with the panel still open. */
 export function finishSleep() {
   const { trip } = game;
   trip.warm = 1;
   trip.fatigue = 0;
   trip.hunger = clamp(trip.hunger + 0.2);
-  game.stopMessage = 'Subah ho gayi. Chotiyon par dhoop aa gayi.';
+  game.stopMessage =
+    trip.hour < 12
+      ? 'Subah ho gayi. Chotiyon par dhoop aa gayi.'
+      : 'Shaam ho gayi. Garmi khatam, ab raat ka safar.';
   if (game.mode === 'stop') drawStopPanel();
   autosave();
 }
@@ -243,14 +254,14 @@ export function cancelSleep() {
   game.sleeping = null;
 }
 
-function sleepUntilMorning(price) {
+function sleepUntil(hour, price) {
   if (game.room) {
     game.sleeping = { price };
     return drawStopPanel();
   }
   fadeThrough(() => {
     const { trip, weather, world, here } = game;
-    passHours(hoursUntil(6));
+    skipTo(hour);
     weather.set(weather.pick(world.arid(here.x, here.z), here.el, trip.month), true);
     weather.envT = 0;
     finishSleep();
@@ -279,7 +290,8 @@ $('#stop').onclick = (event) => {
     $('#stop').hidden = true;
     return togglePhotoMode(true);
   }
-  if (action === 'sleep') return sleepUntilMorning(+button.dataset.c);
+  if (action === 'sleep') return sleepUntil(MORNING, +button.dataset.c);
+  if (action === 'rest') return sleepUntil(EVENING, +button.dataset.c);
   buy(SERVICES[action]);
   drawStopPanel();
   autosave();

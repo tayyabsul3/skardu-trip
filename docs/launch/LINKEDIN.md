@@ -10,7 +10,7 @@ Skardu Trip is a motorbike game that runs in your browser. You start in Rawalpin
 
 You have to look after yourself on the way: petrol, chai, warm clothes, a place to sleep. There are potholes in Saddar, landslides in the mountains, and drivers who shout at you in Pindi slang when you ride badly.
 
-Up to eight friends can ride together, with voice chat and a tow rope for the one who runs out of petrol.
+Friends can ride together, with voice chat and a tow rope for the one who runs out of petrol.
 
 Today I am making it open source, and I would love your help:
 

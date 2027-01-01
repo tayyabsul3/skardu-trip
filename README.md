@@ -1,14 +1,14 @@
 # Skardu Trip
 
-A motorbike game that runs in the browser. You ride the real road from Rawalpindi to Skardu, alone or with up to seven friends. The turns, hills and rivers come from real map data.
+A motorbike game that runs in the browser. You ride the real road from Rawalpindi to Skardu, alone or with friends. The turns, hills and rivers come from real map data.
 
 **Want to help?** See [CONTRIBUTING.md](CONTRIBUTING.md). **New to the code?** Read [docs/PROJECT.md](docs/PROJECT.md) first.
 
 Run `npm install`, then `npm run dev` and open http://localhost:5247.
 
-**Keys:** W/S or arrows ride, A/D steer, Shift nitro, Space rear brake, H horn, T microphone (with friends), Y tow rope (with friends), N radio station, I and O gears, Q automatic or manual gears, F kick and G stick (with friends), E stop (ride up and brake first), get up or back to the road, R chai or a snack, hold S when stopped to push the bike back, V next camera, M map, Esc menu. Also: + and - camera height, B look back, P photo, C camp, Enter full screen, / key list. Every key can be changed in Settings. Gamepads work too.
+**Keys:** W/S or arrows ride, A/D steer, Shift nitro, Space rear brake, H horn, T microphone (with friends), Y tow rope (with friends), N radio station, hold Z quick wheel (point with the mouse, let go), I and O gears, Q automatic or manual gears, F kick and G stick (with friends), E stop (ride up and brake first), get up or back to the road, R chai or a snack, hold S when stopped to push the bike back, V next camera, M map, Esc menu. Also: + and - camera height, B look back, P photo, C camp, Enter full screen, / key list. Every key can be changed in Settings. Gamepads work too.
 
-- World: real size. One unit is one metre, so the whole trip takes about six hours. Saves are your friend. Elevation from AWS Terrain Tiles, roads and rivers © OpenStreetMap contributors, ODbL.
+- World: half of the real distance. One unit is two metres, so the whole trip takes about three hours. Saves are your friend. Elevation from AWS Terrain Tiles, roads and rivers © OpenStreetMap contributors, ODbL.
 - Each town has its own kind of buildings, see `LOCAL` in `src/model/regions.js` and `src/view/world/areaBuildings.js`.
 - Landslides block mountain roads, different ones each day. Wait for the loader, hold E to move rocks faster, or squeeze past on the low side.
 - Stop at Taxila, Besham, Lulusar, Babusar Top, Raikot Bridge, Jaglot and Kachura for a stamp. The card in Skardu shows stamps, numbers and your title.
@@ -17,14 +17,15 @@ Run `npm install`, then `npm run dev` and open http://localhost:5247.
 - Nothing rides by itself: you steer, change gear and park. Choose automatic or manual gears with the buttons beside the speed. You only fall when you hit something at about 60 km/h or more.
 - Only your keys steer. The camera follows the bike, never the road. You can ride far off the road, over humps and hollows; only water, cliffs and solid things stop you. Drivers shout only when you ride badly.
 - Petrol, warmth, hunger and fatigue all matter. Fill up at petrol stations, eat at dhabas, sleep in towns or a tent.
+- Cheat codes: type one while you ride. They are in `src/model/cheats.js`, and the website lists them (`site/index.html`), so change both.
 - Saves live in the browser: autosave, three slots, and a checkpoint at each town.
-- `tools/bake.py` makes the height map, and rivers and lakes at 1:10 (its `world.json` goes in `tools/baked/`). `node tools/route.mjs` then builds both routes and the final `public/data` files from the real road lines in `tools/baked/`. `node tools/streets.mjs` makes the streets of the trip map.
+- `tools/bake.py` makes the height map, and rivers and lakes at 1:10 (its `world.json` goes in `tools/baked/`). `node tools/route.mjs` then builds both routes and the final `public/data` files from the real road lines in `tools/baked/`. `node tools/streets.mjs` makes the streets of the trip map, and `node tools/relief.mjs` the shaded map of the planner.
 
 ## Ride with friends
 
-Up to eight riders. In the main menu choose **Ride with friends**, open a room, then press Esc and copy the invite link.
+In the main menu choose **Ride with friends**, open a room, then press Esc and copy the invite link.
 
-- Friends on the same Wi-Fi: run `npm run friends`. It builds the game and opens it to your network on port 5300, next to `npm run dev`. Keep the computer awake, and only do this on a Wi-Fi you trust. Ctrl+C stops it.
+- Friends on the same Wi-Fi: run `npm run friends`. It builds the game and opens it to your network on port 5300, next to `npm run dev`. Port 5301 is the same game over https, which the microphone needs: each player accepts the browser's certificate warning once. The certificate is made on your computer with `openssl` and kept in `.certificate/`. Keep the computer awake, and only do this on a Wi-Fi you trust. Ctrl+C stops it.
 - Friends anywhere else: the game has to be online. `npm run build`, then `npm start` runs the game and the rooms together on one port (`PORT`, 8080 if not set), so any host that runs Node will do.
 - With `npm run dev` the link works only on this computer, for example in a second window.
 - Everyone shares one clock, one weather and the same traffic. Petrol, money, meters and saves stay your own.
@@ -34,6 +35,7 @@ Up to eight riders. In the main menu choose **Ride with friends**, open a room, 
 - One radio for the room: press N and the station changes for everyone.
 - Press Y beside a friend to tie a tow rope, for example when they are stuck off the road or out of petrol.
 - The night passes when everyone in the room chooses to sleep. Chai, food and naps do not skip time in a room.
+- A full day takes 20 real minutes.
 - The menu does not stop time in a room: your bike brakes and waits.
 - Rooms live in memory, so they disappear when everyone leaves.
 
@@ -50,7 +52,9 @@ To add a car, add its measurements to `src/view/vehicles/carSpecs.js` and a line
 **House rule:** people are never drawn with faces. Heads are plain, wrapped in a scarf, or in a helmet.
 
 Test links: `?km=262&hour=17&wx=snow&month=0&route=kkh&bike=gs150`. These, and `?test`, use separate saves. Add `&mute` for silence.
+
 - Online: `render.yaml` tells [Render](https://render.com) how to build and run the game. Every push to the connected GitHub repository puts the new version online.
+- The website has no room server, so **Ride with friends** there opens the game on Render (`VITE_FRIENDS_SITE` changes the address). A free Render server sleeps when nobody plays; the game waits for it to wake.
 - Website: `npm run site` builds the landing page (`site/`) and the solo game into `dist-site/`, for any static host. `.github/workflows/site.yml` puts it on GitHub Pages once the repository is public.
 
 ## Licence

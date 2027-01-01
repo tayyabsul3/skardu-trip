@@ -49,7 +49,11 @@ function scatterRocks(s, up, R) {
   return rocks.map((rock, i) => ({ ...rock, kind: 'rock', turn: R() * 6.28, order: i / rocks.length }));
 }
 
-/** The landslides of one day: { id, s, up, rocks }. up: the side the hill is on. */
+/** A landslide lies for some days: they pass in two hours of riding. */
+const LIES_FOR = 6;
+export const slideDay = (day) => Math.ceil(day / LIES_FOR);
+
+/** The landslides of one slideDay: { id, s, up, rocks }. up: the side the hill is on. */
 export function slidesOf(world, stops, day) {
   return dangerousSpots(world, stops).flatMap(({ s, up }, i) => {
     const R = rng(day * 977 + i * 31 + 5);

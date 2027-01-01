@@ -8,7 +8,7 @@ import TerrainWorker from './worker.js?worker';
 const CELLS = 32;
 const LEAF = 96;
 const LEVELS = 8;
-const HORIZON = 19000; // how far away mountains are still drawn
+const HORIZON = 11000; // how far away mountains are still drawn
 export function groundMaterial() {
   return patch(new THREE.MeshStandardMaterial({ roughness: 1 }), {
     key: 'ground',

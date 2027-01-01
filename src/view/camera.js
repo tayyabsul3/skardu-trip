@@ -4,6 +4,7 @@ import { clamp, lerp, smooth } from '../model/world.js';
 import { SET } from '../model/settings.js';
 import { damp, game, orbit } from '../model/state.js';
 import { settled } from '../controller/parking.js';
+import { introShot } from './intro.js';
 import { camera } from './stage.js';
 
 /**
@@ -19,10 +20,13 @@ export const VIEWS = [
   { name: 'Rider', rider: true },
   { name: 'Side', back: 5.6, up: 1.5, down: 0, ahead: 0.25, turn: 1.15 },
 ];
+/** How fast it feels, 0 to 1. Most of it comes between 30 and 80 km/h, where you ride most of the time. */
+const rushOf = (speed) => smooth(0.12, 0.95, speed) ** 0.8;
 const UP = new THREE.Vector3(0, 1, 0);
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
-export const isRiderView = () => !!VIEWS[game.view].rider && game.mode === 'ride' && !game.crash;
+export const isRiderView = () =>
+  !!VIEWS[game.view].rider && game.mode === 'ride' && !game.crash && !game.intro;
 
 function relaxOrbit(dt) {
   // once parked the camera drifts slowly round the bike
@@ -87,7 +91,7 @@ function behindBike(dt, { heading, speed, forward }) {
   const base = shot.back + (shot.up < 1 && shot.up ? 0 : speed * 0.9);
   const distance = (base + (riding ? game.cameraPull : 0)) * orbit.zoom * (1 + parked * 0.35);
   const chosen = shot.up || SET.camHeight;
-  const height = lerp(chosen, 1.72, parked) - (chosen > 1 ? speed * 0.25 : 0);
+  const height = lerp(chosen, 1.72, parked) - (chosen > 1 ? rushOf(speed) * chosen * 0.28 : 0); // closer to the road looks faster
   const angle = orbit.yaw + lookBack * Math.PI + (riding ? shot.turn || 0 : 0);
   const facing = vec(-Math.sin(game.cameraHeading), 0, -Math.cos(game.cameraHeading));
   const direction = facing
@@ -177,7 +181,7 @@ function shake(dt, { right, speed, riderView }) {
   const { weather, here, motion, mode, boosting } = game;
   const t = weather.t;
   const setting = SET.shake / 100;
-  let amount = (0.004 + speed * speed * 0.012) * (here.town > 0 ? 1.3 : 1) * (boosting ? 2.4 : 1);
+  let amount = (0.004 + rushOf(speed) * 0.011) * (here.town > 0 ? 1.3 : 1) * (boosting ? 2.4 : 1);
   amount += (game.offRoad || 0) * smooth(2, 12, game.trip.v) * 0.02;
   amount += (game.trauma || 0) ** 2 * 0.3; // squared: small knocks barely show, hard hits do
   amount *= setting;
@@ -203,6 +207,7 @@ export function updateCamera(dt, pose) {
   else if (riderView) shot = riderEyes(pose);
   else if (VIEWS[game.view].top && game.mode === 'ride') shot = fromAbove(dt, pose);
   else shot = behindBike(dt, pose);
+  if (game.intro && game.mode === 'ride') shot = introShot(dt, pose, shot);
 
   const position = game.cameraPosition;
   const target = game.cameraTarget;
@@ -222,12 +227,17 @@ export function updateCamera(dt, pose) {
   shake(dt, { ...pose, riderView });
   camera.lookAt(target);
 
+  game.punch = (game.punch || 0) * Math.exp(-dt * 7);
   const wanted =
-    game.mode === 'photo'
+    -game.punch * 16 * (SET.shake / 100) +
+    (game.mode === 'photo'
       ? 48
-      : SET.fov + (riderView ? 6 : 0) + pose.speed * (riderView ? 9 : 17) + (game.boosting ? 14 : 0);
+      : SET.fov +
+        (riderView ? 6 : 0) +
+        rushOf(pose.speed) * (riderView ? 16 : 25) +
+        (game.boosting ? 14 : 0));
   if (Math.abs(camera.fov - wanted) > 0.01) {
-    camera.fov = lerp(camera.fov, wanted, 0.08);
+    camera.fov = lerp(camera.fov, wanted, game.punch > 0.2 ? 0.35 : 0.08);
     camera.updateProjectionMatrix();
   }
   camera.updateMatrixWorld();
