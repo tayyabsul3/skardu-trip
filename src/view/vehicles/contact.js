@@ -45,7 +45,7 @@ export class ContactShadows {
   update() {
     const { bike, here, hop, traffic, crash } = game;
     this.count = 0;
-    if (!crash) this.add(bike.root, BIKE.width, BIKE.length, hop?.up || 0);
+    if (!crash && !game.breakdown?.carried) this.add(bike.root, BIKE.width, BIKE.length, hop?.up || 0);
     for (const model of friendModels()) this.add(model, BIKE.width, BIKE.length);
     for (const { group, halfWidth, length, fall } of traffic.active)
       if (!fall && Math.hypot(group.position.x - here.x, group.position.z - here.z) < RANGE)

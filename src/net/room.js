@@ -4,6 +4,8 @@ import {
   MAX_RIDERS,
   MAX_VOICE,
   ROOM_PATH,
+  cleanForce,
+  cleanRace,
   cleanRider,
   cleanSlide,
   cleanWorld,
@@ -84,7 +86,7 @@ export class Room {
    * me: { name, bike, tint, pack }, trip: { route, month, hour }.
    * create: open the room if it is not there yet.
    * on: { joined(rider), left(rider), lost(), back(), world(world, rider), traffic(list, rider), voice(rider, bytes),
-   *   hit(rider, kind, side), slide(rider, slide) }
+   *   hit(rider, kind, side, force), race(rider, step), slide(rider, slide) }
    */
   constructor({ code, me, trip, create, on }) {
     Object.assign(this, { code, me, trip, create, on });
@@ -186,8 +188,11 @@ export class Room {
     } else if (message.t === 'traffic' && rider && isTraffic(message.list))
       this.on.traffic(message.list, rider);
     else if (message.t === 'hit' && rider && HITS.includes(message.kind))
-      this.on.hit(rider, message.kind, Math.sign(message.side) || 1);
-    else if (message.t === 'slide' && rider) {
+      this.on.hit(rider, message.kind, Math.sign(message.side) || 1, cleanForce(message.force));
+    else if (message.t === 'race' && rider) {
+      const race = cleanRace(message.race);
+      if (race) this.on.race(rider, race);
+    } else if (message.t === 'slide' && rider) {
       const slide = cleanSlide(message.slide);
       if (slide) this.on.slide(rider, slide);
     } else if (message.t === 'pong') this.hearPong(message);

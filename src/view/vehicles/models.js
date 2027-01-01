@@ -85,9 +85,9 @@ function truckArt(seed) {
     }
   });
 }
-let vehicleMaterials;
+let sharedMaterials;
 const vmats = () =>
-  (vehicleMaterials ||= {
+  (sharedMaterials ||= {
     c: patch(
       new THREE.MeshPhysicalMaterial({
         vertexColors: true,
@@ -559,6 +559,8 @@ function buildTruck(kit, group, seed, R) {
     lamps: { x: 0.86, front: -3.86, back: 4.24, y: 1.0, rearY: 1.0 },
   };
 }
+
+export const vehicleMaterials = () => vmats();
 
 /** The parts that shine at night. */
 function addLamps(kit, { x, front, back, y, rearY }) {

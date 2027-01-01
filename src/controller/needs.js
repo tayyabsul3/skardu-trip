@@ -4,6 +4,8 @@ import { U } from '../view/engine/gfx.js';
 import { HARD, SET } from '../model/settings.js';
 import { SCALE, game, packed } from '../model/state.js';
 import { formatDistance, keyLabel, toast } from '../view/ui/hud.js';
+import { puncture } from './breakdown.js';
+import { isRacing } from './race.js';
 import { fadeThrough, passHours } from './time.js';
 
 /** How fast you get hungry and tired: about one meal every second day, or every 45 minutes of riding. */
@@ -87,20 +89,12 @@ function fallAsleep() {
   });
 }
 
+/** About three on the whole road, far more often off it, and hardly any after a visit to the workshop. */
 function maybePuncture(dt, offRoad) {
   const { trip } = game;
-  if (!SET.punct || trip.v < 10) return;
-  const chance = 0.0011 * (trip.care > 0 ? 0.2 : 1) * (1 + offRoad * 5);
-  if (Math.random() > dt * chance) return;
-  trip.v *= 0.2;
-  if (packed('tools')) {
-    passHours(0.25);
-    toast('Puncture! Apni kit se 15 minute mein theek.');
-  } else {
-    passHours(1.2);
-    trip.cash = Math.max(0, trip.cash - 600);
-    toast('Puncture! Dhakka laga ke dukaan tak. Rs 600 aur aik ghanta gaya.');
-  }
+  if (!SET.punct || isRacing() || trip.flat || trip.v < 10) return;
+  const chance = 0.0016 * (trip.care > 0 ? 0.2 : 1) * (1 + offRoad * 5);
+  if (Math.random() < dt * chance) puncture();
 }
 
 export function updateNeeds(dt, { throttle, boosting, offRoad }) {

@@ -5,6 +5,8 @@ import {
   MAX_RIDERS,
   MAX_VOICE,
   ROOM_PATH,
+  cleanForce,
+  cleanRace,
   cleanRider,
   cleanSlide,
   cleanTrip,
@@ -129,9 +131,15 @@ export function attachRooms(httpServer, publicUrls = () => []) {
       else if (message?.t === 'ping') send(socket, { t: 'pong', at: +message.at || 0, now: Date.now() });
       else if (message?.t === 'hit' && seat && HITS.includes(message.kind) && ++hits <= MAX_HITS) {
         const target = seat.room.riders.get(message.to);
-        const { kind, side } = message;
+        const { kind, side, force } = message;
         if (target && target !== seat.rider)
-          send(target.socket, { t: 'hit', id: seat.rider.id, kind, side: side < 0 ? -1 : 1 });
+          send(target.socket, {
+            t: 'hit',
+            id: seat.rider.id,
+            kind,
+            side: side < 0 ? -1 : 1,
+            force: cleanForce(force),
+          });
       } else if (message?.t === 'state' && seat && isState(message.state)) {
         seat.rider.state = message.state;
         others(seat.room, seat.rider, { t: 'state', id: seat.rider.id, state: message.state });
@@ -141,6 +149,9 @@ export function attachRooms(httpServer, publicUrls = () => []) {
       } else if (message?.t === 'slide' && seat) {
         const slide = cleanSlide(message.slide);
         if (slide) others(seat.room, seat.rider, { t: 'slide', id: seat.rider.id, slide });
+      } else if (message?.t === 'race' && seat) {
+        const race = cleanRace(message.race);
+        if (race) others(seat.room, seat.rider, { t: 'race', id: seat.rider.id, race });
       } else if (message?.t === 'traffic' && seat && isTraffic(message.list))
         others(seat.room, seat.rider, { t: 'traffic', id: seat.rider.id, list: message.list });
     });

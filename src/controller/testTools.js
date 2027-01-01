@@ -8,6 +8,7 @@ import { updateHud } from '../view/ui/hud.js';
 import { render } from '../view/render.js';
 import * as stage from '../view/stage.js';
 import { act } from './actions.js';
+import { getHelp, puncture } from './breakdown.js';
 import { startCrash } from './crash.js';
 import { shareMyRide } from './friends.js';
 import { menu, pause, resume } from './screens.js';
@@ -19,7 +20,23 @@ export const testTools = (advance) => ({
   get game() {
     return game;
   },
-  ...{ act, keys, orbit, menu, pause, resume, openStop, startCrash, saves, SET, THREE, stage, U },
+  ...{
+    act,
+    keys,
+    orbit,
+    menu,
+    pause,
+    resume,
+    openStop,
+    startCrash,
+    puncture,
+    getHelp,
+    saves,
+    SET,
+    THREE,
+    stage,
+    U,
+  },
   /** Physics only, no drawing. */
   simulate(dt, steps) {
     for (let i = 0; i < steps && game.mode === 'ride'; i++) {

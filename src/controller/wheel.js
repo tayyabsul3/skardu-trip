@@ -50,7 +50,8 @@ function show() {
 
 /** Once per frame. Alone, time runs slowly while the wheel is open. */
 export function updateWheel() {
-  const held = game.mode === 'ride' && !game.crash && !game.intro && (keys.wheel || pad.wheel);
+  const held =
+    game.mode === 'ride' && !game.crash && !game.intro && !game.breakdown && (keys.wheel || pad.wheel);
   if (held) {
     if (!game.wheel) Object.assign(point, { x: 0, y: 0 }, (chosen = -1));
     game.wheel = true;

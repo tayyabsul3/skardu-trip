@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { clamp, lerp, smooth } from '../model/world.js';
 import { SET } from '../model/settings.js';
 import { damp, game, orbit } from '../model/state.js';
+import { breakdownShot } from '../controller/breakdown.js';
 import { settled } from '../controller/parking.js';
 import { introShot } from './intro.js';
 import { camera } from './stage.js';
@@ -26,7 +27,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 
 export const isRiderView = () =>
-  !!VIEWS[game.view].rider && game.mode === 'ride' && !game.crash && !game.intro;
+  !!VIEWS[game.view].rider && game.mode === 'ride' && !game.crash && !game.intro && !game.breakdown;
 
 function relaxOrbit(dt) {
   // once parked the camera drifts slowly round the bike
@@ -208,6 +209,8 @@ export function updateCamera(dt, pose) {
   else if (VIEWS[game.view].top && game.mode === 'ride') shot = fromAbove(dt, pose);
   else shot = behindBike(dt, pose);
   if (game.intro && game.mode === 'ride') shot = introShot(dt, pose, shot);
+
+  shot = (game.breakdown && breakdownShot()) || shot;
 
   const position = game.cameraPosition;
   const target = game.cameraTarget;

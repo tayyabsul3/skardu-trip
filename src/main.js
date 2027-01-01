@@ -32,6 +32,7 @@ import {
   planTrip,
   startRiding,
 } from './controller/screens.js';
+import { raceOnMap, updateRace } from './controller/race.js';
 import { updateTogether } from './controller/together.js';
 import { updateLandslides } from './controller/landslides.js';
 import { timePace, updateWheel } from './controller/wheel.js';
@@ -134,6 +135,23 @@ const filmIsSeen = (begun) =>
     for (const type of ['keydown', 'pointerdown']) addEventListener(type, resolve, { once: true });
   });
 
+/** The first picture makes the graphics card prepare every material. That is done behind the film, not after it. */
+async function warmUp() {
+  const { renderer, scene, camera } = stage;
+  const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 20));
+  showLoading('Chai garam, engine garam…', 1);
+  render(0.001);
+  await Promise.race([
+    renderer.compileAsync(scene, camera),
+    new Promise((resolve) => setTimeout(resolve, 2500)),
+  ]);
+  for (let i = 0; i < 3; i++) {
+    render(0.016);
+    await nextFrame();
+  }
+  game.cameraCut = true;
+}
+
 /** While you are in the menu the files of both roads are fetched, so that a new ride finds them in the cache. */
 async function fetchAhead() {
   for (const file of ['world.json', 'dem.bin', 'babusar.json', 'kkh.json', 'relief.jpg', 'streets.json'])
@@ -225,6 +243,7 @@ async function begin(plan, save, { asTitle = false, room = null } = {}) {
   });
   game.weather.thunder = (delay) => stage.sound.thunder(delay);
   game.map.friends = friendSpots;
+  game.map.races = raceOnMap;
   game.map.speed = () => game.trip.v;
   applyTestLink(world, game.trip, game.weather);
   album.load(game.id).then((photos) => {
@@ -237,6 +256,7 @@ async function begin(plan, save, { asTitle = false, room = null } = {}) {
 
   stage.applySettings('all');
   stage.post.sp.cut = true;
+  await warmUp();
   endCutscene();
   if (asTitle) {
     fetchAhead();
@@ -316,6 +336,7 @@ function frame() {
 
 function advance(dt) {
   updateTogether(dt);
+  updateRace();
   updateLandslides(dt);
   updateRope(dt);
   if (game.mode === 'ride') return simulate(dt);

@@ -20,6 +20,9 @@ export const newMotion = () => ({
   steerInput: 0, // smoothed A/D, -1 to 1
   steerAngle: 0, // handlebars
   slip: 0, // rear wheel sliding out
+  loose: 0, // share of the grip that is lost, -1 to 1: the side you turn to
+  slideTime: 0, // seconds with no grip left
+  lowSide: 0, // set when the bike goes down in a bend, see controller/skid.js
   gear: 1,
   rpm: IDLE_RPM,
   shiftTimer: 0,
@@ -136,6 +139,40 @@ function updateLean(motion, speed, wantedTurn, maxLean, dt, quick) {
   motion.lean = clamp(motion.lean + motion.leanRate * dt, -1, 1);
 }
 
+// ---------- grip. Ask the tyres for more than they have and they let go
+const SLIDE = {
+  ...{ from: 22, full: 42 }, // units per second between which speed costs grip: about 57 and 108 km/h
+  ...{ dry: 0.34, wet: 0.5 }, // share of the grip that is lost at full speed
+  ...{ brakes: 0.45, nitro: 0.3 }, // what braking and nitro take from the same tyres
+  ...{ wide: 0.45, scrub: 4.5 }, // a sliding bike turns less and loses speed
+  ...{ limit: 0.75, fall: 23 }, // seconds without grip, and the speed above which that ends on the ground
+};
+/**
+ * Too fast for the bend, or too hard on a wet road: the rear steps out and the bike runs wide. Let go of the keys,
+ * or steer the other way, and it grips again. Nothing here helps or hinders you otherwise.
+ * turn: the yaw rate the keys ask for. slick: 0 dry, 1 wet or snow. Returns how loose the bike is, 0 to 1.
+ */
+function loseGrip(motion, speed, turn, grip, dt, input) {
+  const slick = input.slick || 0;
+  const held = grip * GRAVITY;
+  const hold = held * (1 - smooth(SLIDE.from, SLIDE.full, speed) * lerp(SLIDE.dry, SLIDE.wet, slick));
+  const sideways = Math.abs(turn) * speed;
+  const along = motion.brake * held * SLIDE.brakes + (input.boost ? held * SLIDE.nitro : 0);
+  const over = sideways > hold * 0.35 ? Math.hypot(sideways, along) / hold - 1 : 0;
+  const wanted = clamp(over * 2.4) * smooth(9, 17, speed);
+  const before = Math.abs(motion.loose);
+  const side = before > 0.05 ? Math.sign(motion.loose) : Math.sign(turn);
+  const caught = input.steer * side < -0.05; // steering into the slide
+  const goal = Math.sign(turn) === side ? wanted : 0;
+  const rate = goal > before ? 1.7 + slick * 1.3 : (3.6 - slick * 1.6) * (caught ? 1.9 : 1);
+  const loose = before + clamp(goal - before, -rate * dt, rate * dt);
+  if (before >= 0.5 && loose < 0.5) motion.leanRate -= side * 1.1; // the tyre bites again and the bike twitches
+  motion.loose = side * loose;
+  motion.slideTime = loose > 0.92 ? motion.slideTime + dt : Math.max(0, motion.slideTime - dt * 2);
+  if (motion.slideTime > SLIDE.limit && speed > SLIDE.fall) motion.lowSide = side;
+  return loose;
+}
+
 // ---------- roadside: a wall stops you, a bank only slows you down
 const HEAD_ON = 0.5; // sine of the angle from which a railing stops you instead of letting you slide along
 const SOFT_END = 4; // how far the bike may push into a bank that starts in front of it
@@ -201,7 +238,7 @@ function updateSuspension(motion, state, speed, offRoad, dt, roughness) {
 
 /**
  * Advance the bike by dt. `state` is the trip: s (along), d (sideways), v (speed).
- * input: throttle, brake, steer, slide, boost, grip, topSpeed, power, sensitivity, drift,
+ * input: throttle, brake, steer, slide, boost, grip, slick (0 dry, 1 wet or snow), topSpeed, power, sensitivity, drift,
  * slope (of the ground under the bike), roughness, manualGears, gearRequest, edgeAt(s, side, away) -> {limit, hard}, steering: direct | real
  */
 export function drive(motion, state, world, spec, bikeId, dt, input) {
@@ -251,14 +288,16 @@ export function drive(motion, state, world, spec, bikeId, dt, input) {
 
   // the front wheel answers the keys at once, the lean follows
   const mostTurn = Math.min((GRAVITY * Math.tan(maxLean)) / rollingSpeed, 1.6);
+  const loose = loseGrip(motion, speed, wanted.turn, grip, dt, input);
+  state.v = Math.max(0, state.v - loose * SLIDE.scrub * dt);
   const wheelTurn = clamp(wanted.turn, -mostTurn, mostTurn) * smooth(0, 1.2, speed);
   const leanTurn = (GRAVITY * Math.tan(motion.lean)) / rollingSpeed;
   const walking = 1 - smooth(1.5, 6, speed);
-  const turn = lerp(leanTurn, wheelTurn, Math.max(walking, quick ? 0.85 : 0));
+  const turn = lerp(leanTurn, wheelTurn, Math.max(walking, quick ? 0.85 : 0)) * (1 - loose * SLIDE.wide);
   motion.heading = wrapAngle(motion.heading + (turn - roadTurn * alongRoad) * dt);
 
   const slide = input.slide && speed > 5 ? clamp(input.steer * 0.42 + motion.lean * 0.25, -0.5, 0.5) : 0;
-  motion.slip = lerp(motion.slip, slide, ease(dt, 5));
+  motion.slip = lerp(motion.slip, clamp(slide + motion.loose * 0.48, -0.62, 0.62), ease(dt, 6));
   const counterSteer = -motion.leanRate * 0.085 * smooth(3, 9, speed);
   const bars = Math.atan((1.3 * turn) / rollingSpeed) * 1.5 + counterSteer - motion.slip * 0.7;
   motion.steerAngle = lerp(motion.steerAngle, clamp(bars, -0.6, 0.6), ease(dt, 16));

@@ -59,6 +59,7 @@
         <b>Landslide</b><span></span>
       </div>
       <div id="wheel" hidden></div>
+      <div id="rescue" hidden></div>
       <div id="clearing" hidden>
         Road cleared
         <div><i></i></div>
@@ -98,6 +99,8 @@
         </svg>
       </button>
     </div>
+    <div id="race" hidden></div>
+    <div id="count" hidden></div>
     <div id="toast"></div>
     <div id="stamp"></div>
     <div id="stop" class="panel" hidden></div>
@@ -115,7 +118,12 @@
     <div id="load">
       <div class="progress">
         <p role="status">Loading the mountains…</p>
-        <span class="track"><i></i></span>
+        <small class="tip"></small>
+        <div class="way">
+          <b>Pindi</b>
+          <div class="route"></div>
+          <b>Skardu</b>
+        </div>
       </div>
     </div>
     <script type="module" src="./src/view/ui/cutscene.js"></script>

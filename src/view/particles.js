@@ -7,6 +7,7 @@ import { game } from '../model/state.js';
 const DUST = [0.72, 0.6, 0.44];
 const SPRAY = [0.8, 0.85, 0.9];
 const EXHAUST = [0.7, 0.7, 0.72];
+const SMOKE = [0.78, 0.78, 0.79]; // burnt rubber
 const STEAM = [0.95, 0.95, 0.95];
 const SPARK = [5, 2.2, 0.6];
 const jitter = (size = 1) => (Math.random() - 0.5) * size;
@@ -17,8 +18,10 @@ function tyreDust(dt, { forward, speed }, rear) {
   const loose = Math.abs(trip.d) > HALF - 0.5 || Math.abs(motion.slip) > 0.1;
   const roadDust = smooth(2900, 3700, here.el) * 0.5 + world.arid(here.x, here.z) * 0.12;
   const dust = (loose ? 1 : roadDust) * (1 - wetness) * (1 - U.uSnow.value) * smooth(4, 16, trip.v);
-  if (game.mode === 'ride') game.dustDebt += dt * (dust * 34 + wetness * speed * 40);
+  if (game.mode === 'ride')
+    game.dustDebt += dt * (dust * 34 + wetness * speed * 40 + Math.abs(motion.loose) * 26);
   const wet = wetness > 0.4;
+  const onTarmac = Math.abs(motion.loose) > 0.1 && Math.abs(trip.d) < HALF;
   for (; game.dustDebt > 1; game.dustDebt--)
     particles.emit(
       rear.x,
@@ -30,7 +33,7 @@ function tyreDust(dt, { forward, speed }, rear) {
       wet ? 0.4 : 0.55,
       wet ? 0.5 : 1.3,
       wet ? 0.16 : 0.2 * Math.min(1, dust + 0.3),
-      wet ? SPRAY : DUST,
+      wet ? SPRAY : onTarmac ? SMOKE : DUST,
     );
 }
 

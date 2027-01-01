@@ -7,7 +7,7 @@ export const ITEMS = {
   raincoat: ['Rain suit', 'Stay dry in storms'],
   thermos: ['Chai thermos', '3 cups for the road'],
   tent: ['Tent', 'Sleep anywhere'],
-  tools: ['Tool kit', 'Fix punctures free'],
+  tools: ['Tool kit', 'Fix punctures yourself, free'],
   jerry: ['Jerry can', '5 L spare petrol'],
   snacks: ['Dry fruit', '4 snacks for the road'],
   meds: ['Medicine', 'Handles altitude sickness'],

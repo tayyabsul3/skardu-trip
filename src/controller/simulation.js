@@ -20,11 +20,14 @@ import { roadsideLimit } from './offroad.js';
 import { moveSolid } from './collide.js';
 import { gettingOn } from './parking.js';
 import { feelHit, hitPause } from './impact.js';
-import { updateFight } from './fight.js';
+import { touchFriends, updateFight } from './fight.js';
+import { isRacing, waitsForStart } from './race.js';
 import { followGround, rideRough } from './roughGround.js';
 import { medianAt, roadDamage } from '../model/regions.js';
 import { potholeHit } from '../model/potholes.js';
 import { dent } from '../view/vehicles/damage.js';
+import { FLAT, offerHelp, rideFlat, updateBreakdown } from './breakdown.js';
+import { feelSlide, slickness } from './skid.js';
 import { CRASH_SPEED, startCrash, updateCrash } from './crash.js';
 
 const AUTOSAVE_SECONDS = 12;
@@ -81,13 +84,14 @@ function rideBike(dt, controls) {
     brake: controls.brake,
     steer: controls.steer,
     grip: roadGrip(),
+    slick: slickness(),
     topSpeed: (bikeSpec.top * (game.cheats.fast ? 2 : 1)) / SPEED_TO_KMH,
     slide: controls.slide,
-    boost: controls.boost,
+    boost: controls.boost && !trip.flat,
     steering: SET.steering,
     manualGears: SET.gears === 'manual',
     gearRequest: game.gearRequest,
-    power: enginePower() * (game.cheats.fast ? 2.5 : 1),
+    power: enginePower() * (trip.flat ? FLAT.power : 1) * (game.cheats.fast ? 2.5 : 1),
     sensitivity: SET.steer / 100,
     drift: Math.sin(weather.t * 0.7) * nodding * 1.6,
     roughness:
@@ -333,7 +337,7 @@ export function waitAtRoadside(dt) {
   const furthest = Math.max(limit, Math.abs(trip.d));
   trip.s += Math.cos(motion.heading) * trip.v * dt;
   trip.d = clamp(trip.d + Math.sin(motion.heading) * trip.v * dt, -furthest, furthest);
-  for (const part of ['lean', 'steerAngle', 'pitch', 'heave', 'accel', 'brake', 'slip'])
+  for (const part of ['lean', 'steerAngle', 'pitch', 'heave', 'accel', 'brake', 'slip', 'loose'])
     motion[part] *= Math.exp(-dt * 5);
   Object.assign(motion, { leanRate: 0, rpm: lerp(motion.rpm, 1300, damp(dt, 4)), gear: 1 });
   traffic.update(dt, { ...trip, d: -20 });
@@ -352,6 +356,12 @@ function step(dt) {
   game.hitCooldown -= dt;
   game.lookBack = lerp(game.lookBack, held('back') ? 1 : 0, damp(dt, 8));
   updateFight(dt);
+  offerHelp();
+  if (game.breakdown) {
+    game.boosting = game.braking = false;
+    game.throttle = 0;
+    return updateBreakdown(dt);
+  }
   if (game.crash) {
     game.boosting = false;
     updateCrash(dt);
@@ -360,7 +370,8 @@ function step(dt) {
   }
   const controls = readControls();
   const waiting = gettingOn(dt);
-  if (waiting) controls.boost = false;
+  if (waiting || waitsForStart())
+    Object.assign(controls, { boost: false }, waitsForStart() && { throttle: 0, brake: 1 });
   if (controls.boost !== !!game.boosting) controls.boost ? sound.nitroStart() : sound.nitroEnd();
   game.boosting = controls.boost;
   game.boost = game.cheats.fast ? 1 : clamp(game.boost + (controls.boost ? -NITRO.use : NITRO.refill) * dt);
@@ -368,20 +379,24 @@ function step(dt) {
   if (!waiting) {
     const { s, d } = game.trip;
     const result = rideBike(dt, controls);
+    feelSlide(dt);
+    if (game.crash) return;
     scrapeMedian(d);
     hitPothole(s);
     hitRoadside(result);
     if (!game.crash) hitSolid({ s, d });
     if (!game.crash) walkBike(dt, controls);
     rideRough(dt);
+    rideFlat(dt);
     followGround(dt);
   }
+  if (!game.crash) touchFriends(dt);
   if (!game.crash) hitTraffic(dt);
   if (!game.crash) watchManners(dt);
   noticeOffRoad(dt, controls);
   noteRide(dt);
   updateNeeds(dt, { throttle: controls.throttle, boosting: controls.boost, offRoad: game.offRoad });
-  reachPlaces();
+  if (!isRacing()) reachPlaces(); // a race takes you to places you have not ridden to yet
 
   game.sinceSave += dt;
   if (game.sinceSave > AUTOSAVE_SECONDS && !game.crash) {

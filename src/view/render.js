@@ -8,6 +8,7 @@ import { SPEED_TO_KMH, damp, game, keys, pad } from '../model/state.js';
 import { camera, mirror, post, rearView, renderer, sound } from './stage.js';
 import { isRiderView, updateCamera } from './camera.js';
 import { bikeOnGround } from '../controller/offroad.js';
+import { drawBreakdown, riderIsAway } from '../controller/breakdown.js';
 import { whileStopped } from '../controller/parking.js';
 import { updateFriends } from '../controller/friends.js';
 import { showRope } from '../controller/rope.js';
@@ -16,6 +17,7 @@ import { nearestStop } from './ui/hud.js';
 import { updateParticles } from './particles.js';
 
 const DISMOUNT_AT = 2.5;
+const FLAT_SINKS = 0.035; // metres
 const vec = (x = 0, y = 0, z = 0) => new THREE.Vector3(x, y, z);
 const scratch = vec();
 
@@ -30,7 +32,8 @@ function settleMotion(dt) {
   if (stillRiding) return;
   const { motion } = game;
   const keep = Math.exp(-dt * 5);
-  for (const part of ['lean', 'steerAngle', 'pitch', 'heave', 'accel', 'brake', 'slip']) motion[part] *= keep;
+  for (const part of ['lean', 'steerAngle', 'pitch', 'heave', 'accel', 'brake', 'slip', 'loose'])
+    motion[part] *= keep;
   motion.leanRate = 0;
 }
 
@@ -46,6 +49,13 @@ function placeBike(dt) {
   here.y += game.hop?.up || 0; // in the air after a crest
   bike.root.position.set(here.x, here.y, here.z);
   bike.root.rotation.set(Math.atan(game.slope), heading - motion.slip, 0, 'YXZ');
+  if (trip.flat && !game.crash) {
+    // the rear sits on its rim
+    bike.root.position.y -= FLAT_SINKS;
+    bike.root.rotation.x += FLAT_SINKS / 1.4;
+  }
+  drawBreakdown(bike.root);
+  bike.showRider(!riderIsAway());
 
   const forward = game.forward.set(flat.x, game.slope, flat.z).normalize();
   const right = vec(-forward.z, 0, forward.x).normalize();
@@ -72,7 +82,9 @@ function animateBike(dt, lampLevel) {
   else if (trip.v < 1 && !game.crash) lean = -0.055; // left foot down
 
   const mounting = game.leaving && game.leaving.time < -0.4;
-  game.riderStanding = parked ? stopTime > DISMOUNT_AT : !!mounting;
+  const helped = game.breakdown && !game.breakdown.waiting;
+  if (helped) lean = game.breakdown.carried ? 0 : -0.12;
+  game.riderStanding = helped || (parked ? stopTime > DISMOUNT_AT : !!mounting);
   // friends see exactly what is drawn here
   game.shownLean = lean;
   game.shownLamp = lampLevel;
@@ -198,7 +210,7 @@ function updateSound(dt) {
   sound.bikeHorn(game.hornOn);
   updateRadio();
   sound.update({
-    engine: !isParked() && mode !== 'title' && !game.crash,
+    engine: !isParked() && mode !== 'title' && !game.crash && !game.breakdown,
     throttle: game.throttle,
     rpm: game.soundRpm,
     speed: trip.v,
@@ -206,6 +218,7 @@ function updateSound(dt) {
     rain: weather.cur.rain,
     river: river ? smooth(75, 12, river.d) : 0,
     gravel: Math.max(game.crash ? 1 : 0, game.offRoad, Math.abs(motion.slip) > 0.1 ? 0.8 : 0.04),
+    skid: mode === 'ride' && !game.crash ? game.skid || 0 : 0,
     closeUp: isRiderView(),
     nitro: mode === 'ride' && !game.crash && game.boosting,
     daylight: (1 - U.uNight.value) * smooth(3600, 2800, here.el),
