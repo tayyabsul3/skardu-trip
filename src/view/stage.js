@@ -21,7 +21,7 @@ renderer.toneMapping = THREE.NoToneMapping;
 renderer.info.autoReset = false;
 
 export const scene = new THREE.Scene();
-export const camera = new THREE.PerspectiveCamera(62, 1, 0.12, 16000);
+export const camera = new THREE.PerspectiveCamera(62, 1, 0.12, 32000);
 export const post = makePost(renderer, scene, camera);
 export const mirror = new Mirror(renderer, scene);
 export const rearView = new RearView(renderer, scene);

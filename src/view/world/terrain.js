@@ -7,7 +7,8 @@ import TerrainWorker from './worker.js?worker';
 
 const CELLS = 32;
 const LEAF = 96;
-const LEVELS = 7;
+const LEVELS = 8;
+const HORIZON = 19000; // how far away mountains are still drawn
 export function groundMaterial() {
   return patch(new THREE.MeshStandardMaterial({ roughness: 1 }), {
     key: 'ground',
@@ -20,8 +21,8 @@ export function groundMaterial() {
     frag: {
       map_fragment: /* glsl */ `
       { vec3 n = normalize(vWN); float dist = length(vWP - cameraPosition), nearF = 1. - smoothstep(60., 420., dist);
-        vec4 nz = texture2D(uNoise, vWP.xz / 610.), nz2 = texture2D(uNoise, vWP.xz / 83.), nz3 = texture2D(uNoise, vL.xz / 24.);
-        float el = vWP.y / .187, ar = vA.x, slope = 1. - n.y;
+        vec4 nz = texture2D(uNoise, vWP.xz / 1100.), nz2 = texture2D(uNoise, vWP.xz / 83.), nz3 = texture2D(uNoise, vL.xz / 24.);
+        float el = vWP.y / uHeights, ar = vA.x, slope = 1. - n.y;
         // --- layers
         vec4 g1 = G(vL.xz / 6., 0.), g2 = G(vL.xz / 32., 0.), s1 = G(vL.xz / 2.4, 1.), s2 = G(vL.xz / 16., 1.);
         vec3 bl = pow(abs(n), vec3(5.)); bl /= bl.x + bl.y + bl.z; float ry = vWP.y;
@@ -46,7 +47,7 @@ export function groundMaterial() {
           ground = mix(ground, plot, farm * .85); }
         float fz = veg * smoothstep(850., 1500., el) * (1. - smoothstep(3050., 3450., el)) * smoothstep(.42,.58, nz.r * .55 + nz2.r * .45 + .06) * smoothstep(350., 1100., dist);
         ground = mix(ground, forest, fz * .85);
-        float strata = texture2D(uNoise, vec2(vWP.y / 46. + nz.r * .7, nz.g * .4 + vWP.x / 2600.)).r;
+        float strata = texture2D(uNoise, vec2(vWP.y / 105. + nz.r * .7, nz.g * .4 + vWP.x / 2600.)).r;
         vec3 rk = mix(vec3(.2,.185,.165), vec3(.335,.27,.2), smoothstep(.3,.7, strata)); rk = mix(rk, vec3(.17,.165,.17), smoothstep(.45,.7, nz.b) * .7); rk = mix(rk * vec3(.75,.8,.75), rk, .35 + ar * .65);
         vec3 rock = rk * mix(r2.rgb, r1.rgb, .5 * nearF + .12) * 1.75;
         vec3 scree = mix(rk, sand, .45) * mix(s2.rgb, s1.rgb, .55 * nearF + .15) * 1.75;
@@ -56,7 +57,7 @@ export function groundMaterial() {
         float shore = vA.z * (1. - kR * .5); c = mix(c, vec3(.36,.35,.33) * s1.rgb * 1.6, shore * .9);   // river cobbles
         // --- snow: altitude + fresh snowfall, sheds off cliffs
         float hgt = mix(mix(g1.a, s1.a, kS), r1.a, kR);
-        float sn = smoothstep(-55., 60., vWP.y - uSnowLine + (nz2.r - .5) * 90. + (nz.r - .5) * 120. + n.z * -34.);
+        float sn = smoothstep(-55., 60., (vWP.y - uSnowLine) * .28 / uHeights + (nz2.r - .5) * 90. + (nz.r - .5) * 120. + n.z * -34.);
         sn = max(sn, uSnow * 1.25 - (1. - uSnow) * nz2.g * .6 - vA.y * .06); sn *= smoothstep(.62, .33, slope + (r2.a - .5) * .3) ; sn = clamp(sn * 1.35 - hgt * .4 * nearF, 0., 1.);
         c = mix(c, vec3(.8,.84,.9) * (.93 + .07 * nz3.r), sn);
         float wet = uWet * (1. - sn); c *= 1. - wet * .42; c *= mix(vec3(.6,.62,.68), vec3(1.), smoothstep(.35, 1., vA.w)); 
@@ -580,7 +581,7 @@ export class Terrain {
     const want = [];
     const show = [];
     const topSize = LEAF << (LEVELS - 1);
-    const R = 9500;
+    const R = HORIZON;
     const visit = (x, z, level) => {
       const size = LEAF << level;
       const id = level + ':' + x / size + ':' + z / size;
@@ -621,7 +622,7 @@ export class Terrain {
     want.sort((a, b) => (b[0] < a[0] ? 1 : -1));
     this.missing = want.length;
     // coarse first so there is always ground, then nearest
-    want.sort((a, b) => (b[4] >= 1536) - (a[4] >= 1536) || a[0] - b[0]);
+    want.sort((a, b) => (b[4] >= 3072) - (a[4] >= 3072) || a[0] - b[0]);
     for (const wanted of want) {
       if (this.pend.size >= 9) break;
       if (this.pend.has(wanted[1])) continue;

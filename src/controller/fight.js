@@ -66,6 +66,7 @@ function land({ kind, side }) {
   );
   if (!target) return;
   game.room.send({ t: 'hit', to: target.rider.id, kind, side: way });
+  game.trip.stats.kicks++;
   sound.crash('bump', 0.5);
   if (kind === 'kick') game.motion.leanRate -= side * 0.9; // the kick pushes you back too
 }
@@ -88,7 +89,10 @@ export function updateFight(dt) {
 /** kind: a blow against you, or what became of yours. side: the way you are pushed, right of the road is positive. */
 export function hearFight(rider, kind, side) {
   const { name } = rider;
-  if (kind === 'fell') return toast(`Aap ne ${name} ko gira diya!`, 3000);
+  if (kind === 'fell') {
+    game.trip.stats.knocked++;
+    return toast(`Aap ne ${name} ko gira diya!`, 3000);
+  }
   if (kind === 'safe') return toast(`${name} ne larai band rakhi hai.`, 2200);
   if (kind === 'felt') return;
   const answer = (result) => game.room.send({ t: 'hit', to: rider.id, kind: result, side });

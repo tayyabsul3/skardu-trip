@@ -14,11 +14,12 @@ Made from Google Maps street photos and news reports. The photos are only a refe
 | Tarnol to Taxila | yellow and black kerb, white painted tree trunks, fields | good |
 | Taxila | stone carvers, low grey bazaar | cracked |
 
-Few neon lights anywhere before the hills.
+Few neon lights anywhere before the hills. For the towns after Taxila see `LOCAL` in `src/model/regions.js`.
 
 ## Next: more for friends
 
 - Done: kick, stick, balance bar, safe seconds after a fall.
+- Done: tow rope, shared radio, voices that fade with distance, landslides, stamps, end card.
 - Ideas: nitro ram, bag snatch (steals cash), throwing eggs and tomatoes.
 
 ## Later

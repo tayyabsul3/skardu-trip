@@ -3,7 +3,8 @@ import { album, saves } from '../model/save.js';
 import { $, game, orbit } from '../model/state.js';
 import { renderer, sound } from '../view/stage.js';
 import { render } from '../view/render.js';
-import { formatDistance, toast } from '../view/ui/hud.js';
+import { formatDistance, formatSpeed, toast } from '../view/ui/hud.js';
+import { endCard } from '../view/ui/endCard.js';
 import { drawStopPanel } from './stops.js';
 
 export function togglePhotoMode(fromStop = false) {
@@ -45,20 +46,20 @@ export function takePhoto() {
 }
 
 export function showPostcard() {
-  const { trip, photos, world, bikeSpec } = game;
+  const { trip, photos, world, road, bikeSpec } = game;
   saves.clearAuto();
-  const pictures = photos.map(
-    (src, i) =>
-      `<a href="${src}" download="skardu-${i + 1}.jpg"><img src="${src}" alt="Trip photo ${i + 1}"></a>`,
-  );
   const card = $('#card');
-  card.innerHTML = `<div class="post">
-    <h2>Welcome to Skardu</h2>
-    <p>${formatDistance(world.r.km.at(-1))} in ${trip.day} ${trip.day > 1 ? 'days' : 'day'} on a ${bikeSpec.name}.
-      Rs ${trip.cash.toLocaleString()} left for trout and apricots.</p>
-    ${pictures.length ? `<div class="shots">${pictures.join('')}</div>` : '<p>No photos this time. Take some on the next trip.</p>'}
-    <button class="big">Plan another trip</button>
-  </div>`;
+  card.innerHTML = endCard({
+    trip,
+    bike: bikeSpec.name,
+    distance: formatDistance(world.r.km.at(-1)),
+    speed: formatSpeed,
+    stops: road.stops.map((stop) => stop.name),
+    pictures: photos.map(
+      (src, i) =>
+        `<a href="${src}" download="skardu-${i + 1}.jpg"><img src="${src}" alt="Trip photo ${i + 1}"></a>`,
+    ),
+  });
   card.hidden = false;
   card.querySelector('.big').onclick = () => location.reload();
   $('#hud').classList.add('off');

@@ -340,7 +340,8 @@ body:has(#stop:not([hidden])) #sky {
   font-size: 16px;
 }
 /* how long you stay on the bike in a fight */
-#balance {
+#balance,
+#clearing {
   position: absolute;
   left: 50%;
   bottom: 31%;
@@ -350,14 +351,16 @@ body:has(#stop:not([hidden])) #sky {
   font-weight: 700;
   text-align: center;
 }
-#balance div {
+#balance div,
+#clearing div {
   height: 8px;
   margin-top: 4px;
   border-radius: 4px;
   background: rgba(0, 0, 0, 0.5);
   overflow: hidden;
 }
-#balance i {
+#balance i,
+#clearing i {
   display: block;
   height: 100%;
   background: #6fe39a;
@@ -368,9 +371,11 @@ body:has(#stop:not([hidden])) #sky {
 #toast {
   position: fixed;
   left: 50%;
-  top: 15%;
+  top: max(15%, 92px);
   transform: translate(-50%, -10px);
-  max-width: min(560px, 88vw);
+  /* between the round buttons on the left and the small map on the right */
+  width: max-content;
+  max-width: min(560px, 100vw - 450px);
   text-align: center;
   font-size: 18px;
   font-weight: 600;
@@ -482,6 +487,83 @@ body:has(#stop:not([hidden])) #sky {
     800 50px/1 'Avenir Next Condensed',
     'Arial Narrow',
     sans-serif;
+}
+#card {
+  align-items: start;
+}
+.post {
+  margin: auto;
+}
+.post h3 {
+  margin: 16px 0 6px;
+  font-size: 16px;
+}
+.post .why {
+  margin: 0 0 10px;
+  font-size: 18px;
+}
+.numbers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 26px;
+  margin: 14px 0;
+}
+.numbers b {
+  display: block;
+  font-size: 24px;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+.numbers span {
+  font-size: 14px;
+}
+.stamps {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+.stamps svg,
+.stamps .missing {
+  width: 104px;
+  height: 104px;
+}
+.stamps svg:nth-child(odd) {
+  transform: rotate(-7deg);
+}
+.stamps svg:nth-child(even) {
+  transform: rotate(5deg);
+}
+.stamps .missing {
+  display: grid;
+  place-content: center;
+  border: 2px dashed var(--line);
+  border-radius: 50%;
+  font-size: 12px;
+  text-align: center;
+}
+/* pressed onto the screen when you stop at a viewpoint */
+#stamp {
+  position: fixed;
+  left: 50%;
+  top: 44%;
+  width: 210px;
+  height: 210px;
+  padding: 12px;
+  border-radius: 50%;
+  background: rgba(239, 231, 214, 0.94);
+  transform: translate(-50%, -50%) scale(2.2) rotate(10deg);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 0.4s;
+  z-index: 11;
+}
+#stamp.on {
+  opacity: 1;
+  transform: translate(-50%, -50%) rotate(-9deg);
+  transition:
+    transform 0.34s cubic-bezier(0.5, 0, 0.9, 0.6),
+    opacity 0.2s;
 }
 .shots {
   display: grid;
@@ -1498,6 +1580,9 @@ body:has(#load:not(.off)) #sound {
   border-radius: 6px;
   background: #1f7a45;
 }
+#riders .phone::after {
+  content: 'on the phone';
+}
 .tag.talking {
   background: #1f7a45;
 }
@@ -1579,7 +1664,24 @@ body:has(#load:not(.off)) #sound {
 }
 @media (max-width: 640px) {
   #place b,
-  #clock b {
+  #sky b {
     font-size: 24px;
+  }
+}
+@media (max-width: 860px) {
+  #place {
+    max-width: calc(100vw - 210px);
+  }
+  /* below the buttons, the friends and the small map */
+  #toast {
+    top: 262px;
+    max-width: calc(100vw - 32px);
+    font-size: 16px;
+  }
+}
+@media (max-width: 860px) and (max-height: 620px) {
+  #toast {
+    top: 156px;
+    max-width: calc(100vw - 340px);
   }
 }

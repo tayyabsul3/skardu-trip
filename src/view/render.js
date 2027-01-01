@@ -10,6 +10,8 @@ import { isRiderView, updateCamera } from './camera.js';
 import { bikeOnGround } from '../controller/offroad.js';
 import { whileStopped } from '../controller/parking.js';
 import { updateFriends } from '../controller/friends.js';
+import { showRope } from '../controller/rope.js';
+import { updateRadio } from '../controller/radio.js';
 import { nearestStop } from './ui/hud.js';
 import { updateParticles } from './particles.js';
 
@@ -192,6 +194,7 @@ function updateSound(dt) {
   const pressing = keys.horn || pad.horn;
   game.hornOn = mode === 'ride' && (game.hornTime > 0 || !!pressing);
   sound.bikeHorn(game.hornOn);
+  updateRadio();
   sound.update({
     engine: !isParked() && mode !== 'title' && !game.crash,
     throttle: game.throttle,
@@ -259,6 +262,7 @@ export function render(dt) {
   updateLights(pose.forward, lampLevel);
   updateCamera(dt, pose);
   updateFriends(dt);
+  showRope();
 
   weather.update(dt, {
     pos: game.bike.root.position,

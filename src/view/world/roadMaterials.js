@@ -3,6 +3,36 @@ import * as THREE from 'three';
 import { patch, U, std, GLSL_REFL } from '../engine/gfx.js';
 import { boardAtlas, neonAtlas } from './signs.js';
 
+/** Brick, stone, plaster, tin and planks, drawn on the walls. See SURFACES in kit.js */
+const WALLS = /* glsl */ `
+  float kind = floor(vColor.r * .5 + .001); diffuseColor.r = vColor.r - kind * 2.;
+  if (kind > .5) {
+    vec3 wn = normalize(vLN); float up = abs(wn.y), away = length(vWP - cameraPosition), crisp = 1. - smoothstep(18., 70., away);
+    vec2 w = up > .7 ? vL.xz : vec2(dot(vL.xz, normalize(vec2(-wn.z, wn.x) + 1e-5)), vL.y / max(.3, sqrt(1. - wn.y * wn.y)));
+    vec4 na = texture2D(uNoise, w * .083), nb = texture2D(uNoise, w * .61); vec3 base = diffuseColor.rgb;
+    if (kind < 1.5) {
+      vec2 q = w / vec2(.46, .15); q.x += .5 * mod(floor(q.y), 2.); vec2 e = abs(fract(q) - .5); float tone = fract(sin(dot(floor(q), vec2(12.99, 78.23))) * 43758.5);
+      base *= mix(1., .72 + tone * .52, crisp); base = mix(base, vec3(.43, .39, .33), max(smoothstep(.455, .485, e.x), smoothstep(.39, .46, e.y)) * .75 * crisp);
+      base = mix(base, vec3(.5, .47, .41) * (.8 + nb.g * .3), smoothstep(.6, .66, na.r) * .8);
+    } else if (kind < 2.5) {
+      vec2 q = w / vec2(.82, .44); q.x += .37 * floor(q.y) + nb.r * .16; q.y += nb.b * .16; vec2 e = abs(fract(q) - .5); float tone = fract(sin(dot(floor(q), vec2(41.3, 17.9))) * 24634.6);
+      base *= mix(1., .58 + tone * .8, crisp) * (.8 + nb.g * .4); base *= 1. - .6 * max(smoothstep(.42, .49, e.x), smoothstep(.38, .48, e.y)) * crisp;
+    } else if (kind < 3.5) {
+      float bare = smoothstep(.62, .66, na.g * .7 + nb.r * .3); base = mix(base, vec3(.36, .33, .29) * (.8 + nb.g * .4), bare * .8);
+      base *= 1. - .5 * smoothstep(.012, .002, abs(na.b - .5)) * crisp; base *= .86 + nb.b * .26;
+    } else if (kind < 4.5) {
+      base *= mix(1., .8 + .3 * sin(w.x * 33.), crisp); base = mix(base, vec3(.25, .12, .06) * (.7 + nb.g * .8), smoothstep(.55, .72, na.r * .75 + nb.g * .25) * .7);
+    } else if (kind < 5.5) {
+      float plank = floor(w.x / .19), tone = fract(sin(plank * 91.7) * 4375.5); base *= .74 + tone * .4; base *= .84 + texture2D(uNoise, vec2(w.x * 1.7 + tone, w.y * .07)).g * .32;
+      base *= 1. - .55 * smoothstep(.44, .5, abs(fract(w.x / .19) - .5)) * crisp;
+    } else {
+      vec2 q = w / .11; vec2 id = floor(q); float tone = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5); base *= mix(1., .6 + tone * .75, crisp);
+      base *= 1. - .5 * max(step(.985, fract(w.x / 1.5)), step(.98, fract(w.y / 1.1))) * crisp;
+    }
+    diffuseColor.rgb = base;
+  }
+`;
+
 export function roadMaterials() {
   const dash = `float along = vR.y, off = vR.x;`;
   const road = patch(new THREE.MeshStandardMaterial({ roughness: 0.9 }), {
@@ -37,11 +67,20 @@ export function roadMaterials() {
   });
   const solid = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.86 }), {
     key: 'solid',
+    vPars: 'varying vec3 vL; varying vec3 vLN;',
+    vert: 'vL = transformed; vLN = normal;',
+    fPars: 'varying vec3 vL; varying vec3 vLN;',
     frag: {
       color_fragment:
+        WALLS +
         'vec4 gz = texture2D(uNoise, vWP.xz * .31 + vWP.y * .23), gz2 = texture2D(uNoise, vec2(vWP.x + vWP.z, vWP.y) * .09); diffuseColor.rgb *= .62 + gz.g * .35 + gz2.b * .32; vec3 fN = inverseTransformDirection(normalize(vNormal), viewMatrix); float side = 1. - abs(fN.y), streak = texture2D(uNoise, vec2((vWP.x + vWP.z) * .27, vWP.y * .025)).g, stain = texture2D(uNoise, vec2(vWP.x - vWP.z, vWP.y) * .045).r; diffuseColor.rgb *= 1. - uGrit * side * (.42 * smoothstep(.45,.75, streak) + .3 * smoothstep(.5,.7, stain)); diffuseColor.rgb = mix(diffuseColor.rgb, vec3(.78,.82,.88), uSnow * smoothstep(.5,.9, fN.y)); diffuseColor.rgb *= 1. - uWet * .3;',
       roughnessmap_fragment: 'roughnessFactor = mix(roughnessFactor, .45, uWet);',
     },
+  });
+  // a wire right in front of a high camera would be a thick black strap across the picture
+  const wires = patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.8 }), {
+    key: 'wires',
+    frag: { color_fragment: 'if (length(vWP - cameraPosition) < 11.) discard;' },
   });
   const holes = patch(
     new THREE.MeshStandardMaterial({
@@ -106,14 +145,15 @@ export function roadMaterials() {
       'varying vec3 vC; varying vec2 vU; uniform float uNight, uWet; void main(){ float d = length(vU - .5) * 2.; float a = pow(max(0., 1. - d), 2.2); gl_FragColor = vec4(vC * a * uNight * .2 * (1. - uWet * .35), 1.); }',
   });
   const boards = std('#ffffff', 0.7, 0, { map: boardAtlas() });
-  return { road, solid, holes, glow, neon, signs, pools, boards };
+  return { road, solid, wires, holes, glow, neon, signs, pools, boards };
 }
 
 /** The materials a Kit asks for by letter, see Kit.buildSteps(). */
-export const kitMaterials = ({ neon, signs, pools, boards, holes }) => ({
+export const kitMaterials = ({ neon, signs, pools, boards, holes, wires }) => ({
   n: neon,
   s: signs,
   p: pools,
   b: boards,
   h: holes,
+  c: wires,
 });

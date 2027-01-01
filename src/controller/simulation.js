@@ -8,6 +8,8 @@ import { sound } from '../view/stage.js';
 import { pulseNitro, showGearChange, toast } from '../view/ui/hud.js';
 import { say } from './chatter.js';
 import { STORY } from '../model/story.js';
+import { STAMPS } from '../model/journal.js';
+import { noteClosePass, noteRide } from './journal.js';
 import { autosave, checkpoint } from './saving.js';
 import { runClock } from './time.js';
 import { rumble } from './input.js';
@@ -231,6 +233,7 @@ function hitTraffic(dt) {
   } else if (event?.whoosh && pace > 8) {
     const { dir, speed, big, d } = event.vehicle;
     const closing = Math.abs(pace - speed * dir);
+    noteClosePass(event.gap);
     if (event.gap < HEARD_PASSING && closing > 3)
       sound.passBy({
         side: Math.sign((d - trip.d) * Math.cos(motion.heading)) || 1,
@@ -254,7 +257,8 @@ function reachPlaces() {
   );
   if (place) {
     trip.seen.push(place.name);
-    toast(`${place.name}. ${STORY[place.name]}`, 5500);
+    const stamp = STAMPS[place.name] ? ' Yahan ruk ke stamp lagwao!' : '';
+    toast(`${place.name}. ${STORY[place.name]}${stamp}`, 5500);
     checkpoint(place.name);
   }
 }
@@ -352,6 +356,7 @@ function step(dt) {
   }
   if (!game.crash) hitTraffic(dt);
   noticeOffRoad(dt, controls);
+  noteRide(dt);
   updateNeeds(dt, { throttle: controls.throttle, boosting: controls.boost, offRoad: game.offRoad });
   reachPlaces();
 

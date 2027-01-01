@@ -4,6 +4,7 @@ import {
   MAX_VOICE,
   ROOM_PATH,
   cleanRider,
+  cleanSlide,
   cleanWorld,
   isState,
   isTraffic,
@@ -51,7 +52,7 @@ export class Room {
    * me: { name, bike, tint, pack }, trip: { route, month, hour }.
    * create: open the room if it is not there yet.
    * on: { joined(rider), left(rider), lost(), back(), world(world, rider), traffic(list, rider), voice(rider, bytes),
-   *   hit(rider, kind, side) }
+   *   hit(rider, kind, side), slide(rider, slide) }
    */
   constructor({ code, me, trip, create, on }) {
     Object.assign(this, { code, me, trip, create, on });
@@ -66,6 +67,22 @@ export class Room {
     /** Seconds a message needs to reach a friend. */
     this.lag = 0.1;
     this.nextPing = 0;
+    /** What to add to our clock to get the server's, from the quickest answer so far. */
+    this.ahead = Date.now() / 1000 - seconds();
+    this.quickest = Infinity;
+  }
+
+  /** Seconds on the server's clock, the same for everyone in the room. */
+  sharedTime() {
+    return seconds() + this.ahead;
+  }
+
+  hearPong({ at, now }) {
+    const trip = seconds() - at;
+    this.lag += (trip - this.lag) * 0.4;
+    if (!Number.isFinite(now) || trip > this.quickest) return;
+    this.quickest = trip;
+    this.ahead = now / 1000 - at - trip / 2;
   }
 
   /** Now and then: how long does it take to the server and back? Another player is about as far away. */
@@ -140,7 +157,10 @@ export class Room {
       this.on.traffic(message.list, rider);
     else if (message.t === 'hit' && rider && HITS.includes(message.kind))
       this.on.hit(rider, message.kind, Math.sign(message.side) || 1);
-    else if (message.t === 'pong') this.lag += (seconds() - message.at - this.lag) * 0.4;
+    else if (message.t === 'slide' && rider) {
+      const slide = cleanSlide(message.slide);
+      if (slide) this.on.slide(rider, slide);
+    } else if (message.t === 'pong') this.hearPong(message);
     else if (message.t === 'joined') this.on.joined(this.add(message.rider));
     else if (message.t === 'left' && rider) {
       this.riders.delete(rider.id);

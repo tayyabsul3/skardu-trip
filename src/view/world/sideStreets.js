@@ -1,7 +1,7 @@
 // Streets that leave the main road: straight on where the road turns a corner, and narrow lanes between houses
 import * as THREE from 'three';
 import { HALF, WIDE, rng } from '../../model/world.js';
-import { BOARD_SETS, regionAt } from '../../model/regions.js';
+import { localStreet, regionAt } from '../../model/regions.js';
 import { BUILDERS, WIDTHS } from './townBuildings.js';
 import { cable, pick } from './townParts.js';
 
@@ -79,8 +79,9 @@ export function* buildSideStreet(road, kit, group, street, index) {
       kit.box(0.8 + R(), 0.02, 0.6 + R(), '#3d3932', base, (R() - 0.5) * half * 1.4, 0.18, 0, R() * 3);
   }
   yield;
-  const { style } = regionAt(world, street.s);
-  const kinds = style === 'city' ? ['bazaarBlock', 'flats'] : ['rawShops', 'shacks', 'flats', 'rawShops'];
+  const region = regionAt(world, street.s);
+  const { boards, lanes } = localStreet(region);
+  const kinds = lanes || ['rawShops', 'shacks', 'flats', 'rawShops'];
   for (const across of [-1, 1])
     for (let along = HOUSES_FROM; along < length - 4;) {
       const kind = pick(R, kinds);
@@ -95,7 +96,7 @@ export function* buildSideStreet(road, kit, group, street, index) {
       });
       if (tooNear) continue;
       const base = matrix(middle, across * (half + 0.6), across > 0 ? -Math.PI / 2 : Math.PI / 2);
-      BUILDERS[kind]({ kit, group, road, R, width, boards: BOARD_SETS[style], base });
+      BUILDERS[kind]({ kit, group, road, R, width, boards, base });
       yield;
     }
   // wires cross the lane from roof to roof

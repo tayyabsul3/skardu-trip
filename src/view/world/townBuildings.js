@@ -21,6 +21,7 @@ import {
 
 import { PINDI_BUILDERS, PINDI_WIDTHS } from './pindiBuildings.js';
 import { GRITTY_BUILDERS, GRITTY_WIDTHS } from './grittyBuildings.js';
+import { AREA_BUILDERS, AREA_WIDTHS } from './areaBuildings.js';
 
 const FLOOR = 3.2;
 const FOOTING = '#7d7568';
@@ -43,6 +44,7 @@ export const WIDTHS = {
   baltiHouse: [8, 11],
   ...PINDI_WIDTHS,
   ...GRITTY_WIDTHS,
+  ...AREA_WIDTHS,
 };
 
 function shopRow(site, z = 0, options = {}) {
@@ -693,5 +695,6 @@ export const BUILDERS = {
   baltiHouse,
   ...PINDI_BUILDERS,
   ...GRITTY_BUILDERS,
+  ...AREA_BUILDERS,
 };
 export { barrow, parkedBike };

@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { WIDE, rng } from '../../model/world.js';
 import { person } from './people.js';
-import { BOARD_SETS, STREETS, regionAt, weighted } from '../../model/regions.js';
+import { localStreet, regionAt, weighted } from '../../model/regions.js';
 import { BUILDERS, WIDTHS, barrow, parkedBike } from './townBuildings.js';
 import { onSideStreet } from './sideStreets.js';
 import { at, cable, pick, plot } from './townParts.js';
@@ -75,8 +75,9 @@ function* buildSide(road, kit, group, start, end, side, R, inBridge) {
       cursor += 10;
       continue;
     }
-    const { style, closeness } = regionAt(road.w, cursor);
-    const street = STREETS[style];
+    const region = regionAt(road.w, cursor);
+    const { style, closeness } = region;
+    const street = localStreet(region);
     // thinner towards the edge of town
     if (R() > closeness * (0.42 + town * 0.62)) {
       cursor += 5 + R() * 6;
@@ -96,7 +97,7 @@ function* buildSide(road, kit, group, start, end, side, R, inBridge) {
       cursor += 4;
       continue;
     }
-    const site = { kit, group, road, R, width, boards: BOARD_SETS[style] };
+    const site = { kit, group, road, R, width, boards: street.boards };
     yield;
     BUILDERS[kind]({ ...site, base: plot(road, middle, side, FRONT) });
     const [behind, chance] = street.back || [];
@@ -142,9 +143,11 @@ function* kerbLife(road, kit, group, start, end, R, inBridge, obstacle) {
   for (let distance = start + 4; distance < end - 4; distance += 7) {
     const { town } = road.w.at(distance);
     if (town < SMALLEST_TOWN || inBridge(distance) || Math.abs(road.w.at(distance).curv) > 0.02) continue;
-    const { style } = regionAt(road.w, distance);
+    const region = regionAt(road.w, distance);
+    const { style } = region;
+    const street = localStreet(region);
     yield;
-    const busy = STREETS[style].people * (0.35 + town * 0.65);
+    const busy = street.people * (0.35 + town * 0.65);
     for (const side of [-1, 1]) {
       if (inWater(road.w, distance + 3, 5, side, 5, 9)) continue;
       const free = !reservedRoom(road, distance, 4, side);
@@ -172,7 +175,7 @@ function* kerbLife(road, kit, group, start, end, R, inBridge, obstacle) {
       for (let i = 0; i < crowd; i++)
         person(kit, road.frame(distance + R() * 6, side * (6.6 + R() * 2.2), true, R() * 6.28), R);
     }
-    if (R() < (STREETS[style].bunting || 0) * town * 0.4) bunting(road, kit, distance, R);
+    if (R() < (street.bunting || 0) * town * 0.4) bunting(road, kit, distance, R);
   }
 }
 

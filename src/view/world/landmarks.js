@@ -1,5 +1,6 @@
 // One-off places that tell you which town this is, copied from photos of the real ones
 import * as THREE from 'three';
+import { jeepStand, panjaGate, silkPlaza, yadgar } from './areaBuildings.js';
 import { person } from './people.js';
 import { helicopter, margallaObelisk, societyGate } from './pindiBuildings.js';
 import { chimney } from './townBuildings.js';
@@ -292,11 +293,15 @@ const SITES = [
     far: true,
     smoke: [24, 52, -38],
   },
+  { town: 'Hasan Abdal', offset: 60, side: 1, front: 10, half: 8, build: panjaGate },
   { town: 'Hasan Abdal', offset: 125, side: -1, front: 10, half: 16, build: gurdwara },
   { town: 'Haripur', offset: 170, side: 1, front: 10, half: 21, build: gridStation },
   { town: 'Abbottabad', offset: 105, side: 1, front: 10, half: 12, build: church },
+  { town: 'Besham', offset: 40, side: -1, front: 10, half: 14, build: silkPlaza },
+  { town: 'Raikot Bridge', offset: 90, side: -1, front: 10, half: 13, build: jeepStand },
   { town: 'Chilas', offset: 210, side: 1, front: 9, half: 10, build: rockArt },
   { town: 'Kachura', offset: 80, side: 1, front: 10, half: 11, build: khanqah },
+  { town: 'Skardu', offset: -95, side: -1, front: 9, half: 9, build: yadgar },
   { town: 'Skardu', offset: -130, side: 1, front: 10, half: 11, build: khanqah },
 ];
 

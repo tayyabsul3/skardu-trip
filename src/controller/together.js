@@ -1,6 +1,7 @@
 // One world for everyone in a room: the same clock, weather, nights and traffic.
 // The leader is whoever has been in the room longest and has the game open. Their clock counts for all.
 // Weather may be changed by anyone. Every rider drives the traffic they met first and shows it to the others.
+import { SET } from '../model/settings.js';
 import { STATUS } from '../net/protocol.js';
 import { game, now } from '../model/state.js';
 import { friendStates } from './friends.js';
@@ -31,6 +32,8 @@ const sharedOf = (room) =>
     turn: -1, // counts weather changes, the highest one is right. -1 means nothing heard yet
     weather: null,
     mornings: null, // counts nights slept together
+    station: 0,
+    tuned: -1, // counts changes of the radio station, the highest one is right
     holdClock: 0,
     sinceWorld: 0,
     sinceTraffic: 0,
@@ -39,12 +42,23 @@ const sharedOf = (room) =>
 // ---------- clock, weather and nights
 function sendWorld() {
   const { room, trip } = game;
-  const { turn, weather, mornings } = sharedOf(room);
+  const { turn, weather, mornings, station, tuned } = sharedOf(room);
   sharedOf(room).sinceWorld = 0;
   room.send({
     t: 'world',
-    world: { hour: trip.hour, day: trip.day, turn, weather, mornings: mornings ?? 0 },
+    world: {
+      ...{ hour: trip.hour, day: trip.day, turn: Math.max(0, turn), weather, mornings: mornings ?? 0 },
+      ...{ station, tuned: Math.max(0, tuned) },
+    },
   });
+}
+
+/** The radio station of the room, or null while nobody has said. */
+export const stationInRoom = () => (sharedOf(game.room).tuned < 0 ? null : sharedOf(game.room).station);
+export function tuneRoom(station) {
+  const shared = sharedOf(game.room);
+  Object.assign(shared, { station, tuned: shared.tuned + 1 });
+  if (shared.weather) sendWorld();
 }
 
 function followClock({ hour, day }) {
@@ -78,6 +92,8 @@ function applyWorld(room, world, rider) {
     shared.weather = world.weather;
   }
   if (newer) shared.turn = world.turn;
+  if (world.tuned > shared.tuned || (world.tuned === shared.tuned && leads))
+    Object.assign(shared, { station: world.station, tuned: world.tuned });
 
   if (shared.mornings === null) shared.mornings = world.mornings;
   else if (world.mornings > shared.mornings) {
@@ -105,6 +121,7 @@ function shareWorld(dt) {
   shared.sinceWorld += dt;
   if (shared.turn < 0 && !leading) return; // wait for the first news
   if (leading) shared.mornings ??= 0;
+  if (leading && shared.tuned < 0) Object.assign(shared, { station: SET.station, tuned: 0 });
   if (weather.kind !== shared.weather) {
     shared.weather = weather.kind;
     shared.turn++;

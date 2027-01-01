@@ -34,6 +34,7 @@ const MESSAGES = {
 export function startCrash(kind, side = Math.random() < 0.5 ? -1 : 1) {
   if (game.crash) return;
   const { trip, motion } = game;
+  trip.stats.falls++;
   game.crash = {
     kind,
     side,

@@ -6,6 +6,7 @@ import {
   MAX_VOICE,
   ROOM_PATH,
   cleanRider,
+  cleanSlide,
   cleanTrip,
   cleanWorld,
   isCode,
@@ -124,7 +125,7 @@ export function attachRooms(httpServer, publicUrls = () => []) {
       }
       if (message?.t === 'look' && !seat) look(socket, message.code);
       else if (message?.t === 'join' && !seat) seat = join(socket, message);
-      else if (message?.t === 'ping') send(socket, { t: 'pong', at: +message.at || 0 });
+      else if (message?.t === 'ping') send(socket, { t: 'pong', at: +message.at || 0, now: Date.now() });
       else if (message?.t === 'hit' && seat && HITS.includes(message.kind) && ++hits <= MAX_HITS) {
         const target = seat.room.riders.get(message.to);
         const { kind, side } = message;
@@ -136,6 +137,9 @@ export function attachRooms(httpServer, publicUrls = () => []) {
       } else if (message?.t === 'world' && seat) {
         const world = cleanWorld(message.world);
         if (world) others(seat.room, seat.rider, { t: 'world', id: seat.rider.id, world });
+      } else if (message?.t === 'slide' && seat) {
+        const slide = cleanSlide(message.slide);
+        if (slide) others(seat.room, seat.rider, { t: 'slide', id: seat.rider.id, slide });
       } else if (message?.t === 'traffic' && seat && isTraffic(message.list))
         others(seat.room, seat.rider, { t: 'traffic', id: seat.rider.id, list: message.list });
     });

@@ -9,6 +9,7 @@ const HOLD = 12; // packets still sent after you stop, so word endings are not c
 const LEAD = 0.08; // seconds of voice kept ready, against an uneven connection
 const LATEST = 0.6; // further behind than this and packets are skipped to catch up
 const RATE = 48000; // Opus always plays at this rate
+const PHONE = { low: 420, high: 2900, volume: 0.62 }; // what a phone lets through
 
 export const canTalk = () =>
   !!navigator.mediaDevices?.getUserMedia && 'AudioEncoder' in window && 'AudioWorkletNode' in window;
@@ -140,13 +141,40 @@ export class Speaker {
   }
 
   open() {
-    const line = { next: 0, time: 0 };
+    const line = { next: 0, time: 0, ...this.wires() };
     line.decoder = new AudioDecoder({
       output: (sound) => this.schedule(line, sound),
       error: () => {}, // a closed decoder is replaced with the next packet
     });
     line.decoder.configure({ codec: 'opus', sampleRate: RATE, numberOfChannels: 1 });
     return line;
+  }
+
+  /** Two ways to your ear: through the air, from the side they are on, or over the phone. */
+  wires() {
+    const { context } = this;
+    const input = context.createGain();
+    const air = context.createGain();
+    const pan = context.createStereoPanner();
+    input.connect(air).connect(pan).connect(this.gain);
+    const low = context.createBiquadFilter();
+    Object.assign(low, { type: 'highpass' }).frequency.value = PHONE.low;
+    const high = context.createBiquadFilter();
+    Object.assign(high, { type: 'lowpass' }).frequency.value = PHONE.high;
+    const phone = context.createGain();
+    phone.gain.value = 0;
+    input.connect(low).connect(high).connect(phone).connect(this.gain);
+    return { input, air, pan, phone };
+  }
+
+  /** near: 1 right beside you, 0 out of earshot. side: -1 left to 1 right. byPhone: call those who are too far. */
+  place(seat, near, side, byPhone) {
+    const line = this.lines.get(seat);
+    if (!line) return;
+    const time = this.context.currentTime;
+    line.air.gain.setTargetAtTime(near, time, 0.12);
+    line.pan.pan.setTargetAtTime(side, time, 0.12);
+    line.phone.gain.setTargetAtTime(byPhone ? (1 - near) * PHONE.volume : 0, time, 0.12);
   }
 
   schedule(line, sound) {
@@ -159,7 +187,7 @@ export class Speaker {
     if (line.next < now + 0.01) line.next = now + LEAD;
     const source = context.createBufferSource();
     source.buffer = buffer;
-    source.connect(this.gain);
+    source.connect(line.input);
     source.start(line.next);
     line.next += buffer.duration;
   }
@@ -168,6 +196,7 @@ export class Speaker {
   close(seat) {
     const line = this.lines.get(seat);
     if (line && line.decoder.state !== 'closed') line.decoder.close();
+    line?.input.disconnect();
     this.lines.delete(seat);
   }
 

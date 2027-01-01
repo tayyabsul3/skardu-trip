@@ -79,8 +79,8 @@ export async function loadData(route, base = './data/') {
   return { w, r, dem, route };
 }
 
-/** The map before tools/route.mjs is 1:10. The game is this many times larger. */
-export const STRETCH = 4;
+/** The map before tools/route.mjs is 1:10. The game is this many times larger: 10 makes one unit a real metre. */
+export const STRETCH = 10;
 
 /** Where each town was on map 3, in points along the road. */
 const OLD_TOWNS = {
@@ -130,19 +130,68 @@ const OLD_TOWNS = {
   },
 };
 
+/** The same on map 4, which was 1:2.5. */
+const MAP_4_TOWNS = {
+  babusar: {
+    'Chakri Road': 200,
+    'Qasim Base': 508,
+    Saddar: 701,
+    Tarnol: 1502,
+    Taxila: 2192,
+    'Hasan Abdal': 2882,
+    Haripur: 4665,
+    Havelian: 5762,
+    Abbottabad: 6539,
+    Mansehra: 7673,
+    Balakot: 9378,
+    Kaghan: 12076,
+    Naran: 13173,
+    'Lulusar Lake': 15533,
+    'Babusar Top': 16196,
+    Chilas: 17846,
+    'Raikot Bridge': 20253,
+    Jaglot: 21648,
+    Astak: 26103,
+    Kachura: 28657,
+    Skardu: 30098,
+  },
+  kkh: {
+    'Chakri Road': 200,
+    'Qasim Base': 508,
+    Saddar: 701,
+    Tarnol: 1502,
+    Taxila: 2192,
+    'Hasan Abdal': 2882,
+    Haripur: 4664,
+    Havelian: 5761,
+    Abbottabad: 6535,
+    Mansehra: 7667,
+    Battagram: 10692,
+    Besham: 13075,
+    Dasu: 16650,
+    Chilas: 22827,
+    'Raikot Bridge': 25475,
+    Jaglot: 26866,
+    Astak: 31305,
+    Kachura: 33852,
+    Skardu: 35293,
+  },
+};
+
 /**
  * Where a distance saved on an older map is now: at the same share of the way between two towns.
- * Map 1 began in Saddar at 1:10. Map 2 began on Chakri Road, map 3 had the real turns up to Hasan Abdal.
+ * Map 1 began in Saddar at 1:10. Map 2 began on Chakri Road, map 3 had the real turns up to Hasan Abdal, map 4
+ * had them everywhere.
  */
 export function movedDistance(world, s, map) {
   const END = 1504; // where the real turns ended on map 3
   const OLD_END = 1482; // the same place on map 2
   let old = s / world.step;
-  if (map !== 3) {
+  if (map !== 3 && map !== 4) {
     if (map !== 2) old = (old + 169) * 2;
     old = old < OLD_END ? (old / OLD_END) * END : old - OLD_END + END;
   }
-  const towns = OLD_TOWNS[world.route];
+  const towns = (map === 4 ? MAP_4_TOWNS : OLD_TOWNS)[world.route];
   const known = world.r.towns.filter((town) => towns[town.n]).map((town) => [towns[town.n], town.i]);
   let from = [0, 0];
   for (const to of known) {
@@ -161,6 +210,7 @@ export const HALF = 3.7 + WIDE;
 export const EDGE = 4.1 + WIDE;
 
 const HASH_CELL = 64; // spatial hash cell
+const HASH_ROW = 65536; // more cells than the map has from north to south
 export class World {
   constructor({ w, r, dem, route }) {
     this.w = w;
@@ -194,7 +244,7 @@ export class World {
     // levelled ground around towns and lay-bys
     this.town = new Float32Array(count);
     for (const t of r.towns) {
-      const R = 20 + t.sz * 70;
+      const R = 30 + t.sz * 125;
       for (let offset = (-R * 1.5) | 0; offset <= R * 1.5; offset++) {
         const i = t.i + offset;
         if (i < 0 || i >= count) continue;
@@ -215,7 +265,7 @@ export class World {
     this.rivHash = new Map();
     this.lakeHash = new Map();
     const addTo = (table, px, pz, item) => {
-      const key = ((px / HASH_CELL) | 0) * 4096 + ((pz / HASH_CELL) | 0);
+      const key = ((px / HASH_CELL) | 0) * HASH_ROW + ((pz / HASH_CELL) | 0);
       let list = table.get(key);
       if (!list) table.set(key, (list = []));
       list.push(item);
@@ -295,7 +345,7 @@ export class World {
     const { x, z } = this.r;
     for (let hashX = cellX - R; hashX <= cellX + R; hashX++)
       for (let hashZ = cellZ - R; hashZ <= cellZ + R; hashZ++) {
-        const list = this.roadHash.get(hashX * 4096 + hashZ);
+        const list = this.roadHash.get(hashX * HASH_ROW + hashZ);
         if (!list) continue;
         for (const i of list) {
           const edgeX = x[i + 1] - x[i];
@@ -328,7 +378,7 @@ export class World {
     let bestShare = 0;
     for (let hashX = cellX - 1; hashX <= cellX + 1; hashX++)
       for (let hashZ = cellZ - 1; hashZ <= cellZ + 1; hashZ++) {
-        const list = this.rivHash.get(hashX * 4096 + hashZ);
+        const list = this.rivHash.get(hashX * HASH_ROW + hashZ);
         if (!list) continue;
         for (const entry of list) {
           const river = this.w.rivers[entry[0]];
@@ -425,7 +475,8 @@ export class World {
     const lon = this.w.lon0 + px / this.w.cx;
     return smooth(0.18, 0.85, (lat - 34.95) * 1.7 + (lon - 73.65) * 0.5 + noise(px / 700, pz / 700) * 0.06);
   }
-  natural(px, pz) {
+  /** room: 0 beside the road, where big ridges would stand in the way, 1 in the open. */
+  natural(px, pz, room = 1) {
     const base = this.demAt(px, pz);
     const cell = this.w.cell;
     const slope =
@@ -436,11 +487,13 @@ export class World {
       (2 * cell);
     const ruggedness = smooth(0.08, 0.7, slope);
     const ridges = 1 - Math.abs(noise(px / 62 + 5, pz / 62));
+    const bigRidges = room && 1 - Math.abs(noise(px / 158 + 21, pz / 158 + 3));
     const smallRidges = 1 - Math.abs(noise(px / 23, pz / 23 + 8));
     return (
       base +
       ruggedness *
-        ((ridges * ridges - 0.45) * 17 +
+        (room * (bigRidges * bigRidges - 0.45) * 44 +
+          (ridges * ridges - 0.45) * 17 +
           (smallRidges * smallRidges - 0.45) * 6.5 +
           noise(px / 8, pz / 8) * 1.1) +
       noise(px / 34, pz / 34) * 0.9 +
@@ -449,8 +502,8 @@ export class World {
   }
   // full height. lod = vertex spacing, so coarse chunks never poke through the road
   height(px, pz, lod = 1) {
-    let ground = this.natural(px, pz);
     const road = this.road(px, pz);
+    let ground = this.natural(px, pz, road ? smooth(30, 120, road.d) : 1);
     if (road) {
       const margin = Math.min(lod, 16) * 0.7;
       const flatEnd = Math.max(road.flat, 5.5 + WIDE + margin);

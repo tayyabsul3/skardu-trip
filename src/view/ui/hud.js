@@ -8,6 +8,8 @@ import { GEARS } from '../../model/ride.js';
 import { isRiderView } from '../camera.js';
 import { refreshSleepMessage } from '../../controller/stops.js';
 import { updateVoice } from '../../controller/voice.js';
+import { slideHere } from '../../controller/landslides.js';
+import { friendInTrouble } from '../../controller/rope.js';
 import { friendSpots, updateFriendList } from '../../controller/friends.js';
 
 const PROFILE = { width: 640, height: 150 };
@@ -23,6 +25,8 @@ const STOP_VERBS = { fuel: 'Fill petrol at', view: 'Stop at', town: 'Take a brea
 
 const unitScale = () => (SET.units === 'mi' ? 0.621 : 1);
 export const formatDistance = (km) => `${Math.max(1, Math.round(km * unitScale()))} ${SET.units}`;
+/** kmh: what the speedometer says in km/h. */
+export const formatSpeed = (kmh) => `${Math.round(kmh * unitScale())} ${SET.units === 'mi' ? 'mph' : 'km/h'}`;
 export const keyLabel = (action) => keyName(codes(action)[0]);
 
 export function showLoading(text, progress) {
@@ -214,11 +218,15 @@ function updateMeters() {
 function promptText(near) {
   const hint = (action, text) => `<kbd>${keyLabel(action)}</kbd> ${text}`;
   if (game.crash) return game.crash.time > 0.8 ? hint('use', 'Get back up') : '';
+  if (slideHere() && game.trip.v < 1) return hint('use', 'Hold to move the rocks');
+  if (game.rope) return hint('rope', 'Untie the rope');
   if (game.stuck > 1) return hint('use', 'Back to the road');
   if (game.stopState === 'here') return hint('use', `${STOP_VERBS[near.type]} ${near.name}`);
   if (game.stopState === 'slow') return `${near.name}: slow down to stop`;
   if (game.stopState === 'near' && game.trip.v < 9)
     return near.type === 'fuel' ? 'Ride up to the pump and stop' : `${near.name}: pull over on the left`;
+  const friend = friendInTrouble();
+  if (friend) return hint('rope', `Tie the rope to ${friend.rider.name}`);
   if (game.trip.fuel <= 0) return hint('use', 'Ask a passing truck for petrol');
   return '';
 }
@@ -279,6 +287,8 @@ const KEY_LIST = [
   [['horn'], 'horn'],
   [['mic'], 'talk to friends'],
   [['kick', 'stick'], 'kick, stick'],
+  [['rope'], 'tow rope'],
+  [['radio'], 'radio station'],
   [['use'], 'stop, get up'],
   [['view'], 'camera'],
   [['map'], 'map'],

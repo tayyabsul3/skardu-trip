@@ -8,8 +8,8 @@ const DATA = new URL('../public/data/', import.meta.url);
 const BAKED = new URL('baked/', import.meta.url);
 const read = (base, file) => JSON.parse(readFileSync(new URL(file, base)));
 const { STRETCH } = await import('../src/model/world.js');
-const RISE = 2; // mountains grow less than distances, or the road would be too steep
-const WATER = 2.4; // and so do rivers
+const RISE = 5; // mountains keep 0.7 of their real height, or the road would be too steep
+const WATER = 4; // rivers grow less too, they would fill the narrow valleys
 const STEP = 8;
 const FINE = 4; // corners are rounded on points this close together
 const SHARPEST = 1 / 17;
@@ -360,7 +360,7 @@ for (const route of routes) {
 
 // ---------- towns and the marks where the look of the road changes
 for (const { name, points, h, e, bridges } of routes) {
-  const near = lookup(points, 4000);
+  const near = lookup(points, 1000 * STRETCH);
   const place = (lon, lat) => closest(points, near, ...toWorld([lon, lat]));
   const straight = (i) => {
     let best = i;
@@ -376,7 +376,7 @@ for (const { name, points, h, e, bridges } of routes) {
   for (const [n, lon, lat, sz] of TOWNS) {
     let [i, distance] = place(lon, lat);
     // the Babusar road meets the highway a little east of Chilas
-    if (i < 0 || distance > (n === 'Chilas' ? 4000 : 1900)) continue;
+    if (i < 0 || distance > (n === 'Chilas' ? 1000 : 475) * STRETCH) continue;
     if (n === 'Skardu') i = points.length - 1;
     else if (n === 'Babusar Top') i = e.reduce((top, value, k) => (value > e[top] ? k : top), 0);
     else i = straight(i);
@@ -444,7 +444,7 @@ w.lakes = w.lakes.map((lake) => {
   let y = lake.y * RISE;
   for (let i = 0; i < p.length; i += 2) {
     const [k, distance] = closest(road, nearRoad, p[i], p[i + 1]);
-    if (k < 0 || distance > 150) continue;
+    if (k < 0 || distance > 38 * STRETCH) continue;
     y = min(y, road[k][2] - 3.5);
     if (distance >= 26) continue;
     const share = 26 / (distance + 0.01);

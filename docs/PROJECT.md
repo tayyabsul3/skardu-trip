@@ -44,13 +44,22 @@ The split is by job, not strict: some controllers show a message through `view/u
 
 - `tools/baked/*-line.json` are the real road lines from Chakri Road to Skardu.
 - `node tools/route.mjs` turns them into the road, bridges and rivers of the game, `node tools/streets.mjs` into the streets on the map.
-- The world is 1:2.5 scale.
+- The world is real size: one unit is one metre.
 - Everything built beside the road is solid: `world/solids.js` keeps the footprints, `controller/collide.js` tests the bike against them.
+- `view/world/areaBuildings.js` holds the buildings that belong to one area. Colours such as `'b#8a4f3a'` also choose a surface (brick, stone, plaster, tin, wood), see `SURFACES` in `engine/kit.js`.
 - `src/model/regions.js` decides the building style, road damage, dust and median for every point.
 
 ## Multiplayer
 
 Each player simulates their own bike and sends it many times a second. The server only passes messages on and stores nothing. Voice chat (`controller/voice.js`, `view/audio/voiceChat.js`) uses the same connection: Opus packets of 40 ms, sent only while you speak, about 9 MB an hour of speech for each listener. Fighting (`controller/fight.js`): the rider who swings sends the blow, the rider who is hit decides what it does. A room holds four riders and lives until everyone leaves.
+
+- Tow rope (`controller/rope.js`): the rider who is pulled moves their own bike, so nobody else can place it.
+- Radio (`controller/radio.js`): every bar of music is worked out from the server's clock, so no sound is sent.
+- Landslides (`model/slides.js`): their places come from the road and the day. Only how far each is cleared is sent.
+
+## Stamps and numbers
+
+`model/journal.js` holds the stamps and the funny titles, `controller/journal.js` collects them during the ride, `view/ui/endCard.js` draws the last card.
 
 ## Parking and vehicles
 

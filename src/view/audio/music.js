@@ -1,63 +1,151 @@
-// Calm music that never repeats exactly: slow chords, a soft flute and a few rubab notes. No drums.
-const CHORD_SECONDS = 9;
+// The radio. Every bar is worked out from the clock, so friends who tune in to the same station hear the same
+// notes at the same moment. Nothing is recorded: chords, flute and rubab are all made here. No drums.
+import { rng } from '../../model/world.js';
+
 const ROOT = 146.83; // D3. Notes below are semitones from here
 const pitch = (note) => ROOT * 2 ** (note / 12);
 
-const CHORDS = [
-  [-12, -5, 4, 14], // D, open and bright
-  [-15, -3, 4, 7], // B minor
-  [-7, -3, 4, 12], // G with a warm seventh
-  [-5, 2, 7, 12], // A, waiting to go home
+/** bar: seconds. phrase: chance that the flute plays in a bar. plucks: seconds between rubab notes [least, most]. */
+export const STATIONS = [
+  {
+    name: 'Sukoon FM',
+    bar: 9,
+    chords: [
+      [-12, -5, 4, 14], // D, open and bright
+      [-15, -3, 4, 7], // B minor
+      [-7, -3, 4, 12], // G with a warm seventh
+      [-5, 2, 7, 12], // A, waiting to go home
+    ],
+    order: [0, 0, 2, 0, 1, 2, 3, 0],
+    flute: [7, 9, 12, 14, 16, 19, 21],
+    phrase: 0.6,
+    plucks: [1.6, 3],
+  },
+  {
+    name: 'Safar FM',
+    bar: 4.8,
+    chords: [
+      [-10, -3, 2, 5],
+      [-14, -2, 2, 5],
+      [-7, 0, 5, 9],
+      [-12, 0, 4, 7],
+    ],
+    order: [0, 1, 2, 3, 0, 1, 3, 0],
+    flute: [2, 5, 7, 9, 12, 14, 17],
+    phrase: 0.35,
+    steps: 12, // even rubab notes in a bar, for the open road
+  },
+  {
+    name: 'Raat FM',
+    bar: 12,
+    chords: [
+      [-12, -5, 0, 7],
+      [-12, -7, 0, 5],
+      [-12, -4, 0, 8],
+    ],
+    order: [0, 0, 1, 0, 2, 0],
+    flute: [0, 1, 3, 5, 7, 8, 12],
+    phrase: 0.85,
+    drone: 1.5, // seconds between the strings of a tanpura
+  },
 ];
-const ORDER = [0, 0, 2, 0, 1, 2, 3, 0];
-const FLUTE_NOTES = [7, 9, 12, 14, 16, 19, 21]; // D major pentatonic
-const random = (from, to) => from + Math.random() * (to - from);
 
 export class Music {
   constructor(ctx, output) {
     this.ctx = ctx;
-    this.output = ctx.createGain();
-    this.output.gain.value = 0.9;
-    this.output.connect(output);
+    this.input = ctx.createGain();
+    this.input.gain.value = 0.9;
+    this.input.connect(output);
     const reverb = ctx.createConvolver();
     reverb.buffer = this.makeHall(4.5);
     const wet = ctx.createGain();
     wet.gain.value = 0.7;
-    this.output.connect(reverb).connect(wet).connect(output);
-
-    this.chord = 0;
-    this.nextChord = 0;
-    this.nextPhrase = 0;
-    this.flutePosition = 3;
+    this.input.connect(reverb).connect(wet).connect(output);
     this.strings = new Map();
+    /** Seconds on the clock that everyone shares. */
+    this.clock = () => Date.now() / 1000;
+    this.tune(0);
+  }
+
+  tune(station) {
+    if (station === this.station) return;
+    const { ctx } = this;
+    const old = this.output;
+    if (old) {
+      old.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
+      setTimeout(() => old.disconnect(), 1500);
+    }
+    this.output = ctx.createGain();
+    this.output.connect(this.input);
+    this.station = station;
+    this.played = null; // number of the last bar that was scheduled
   }
 
   /** Schedules everything that starts before `time`. */
   playUntil(time) {
     const now = this.ctx.currentTime;
-    if (this.nextChord < now - 1) {
-      // first run, or the music was off for a while
-      this.nextChord = now + 0.3;
-      this.nextPhrase = now + CHORD_SECONDS;
+    const station = STATIONS[this.station];
+    const ahead = this.clock() - now; // the shared clock, seen from this sound card
+    const last = Math.floor((time + ahead) / station.bar);
+    const current = Math.floor((now + ahead) / station.bar);
+    if (this.played === null || this.played < current - 1 || this.played > last + 1)
+      this.played = current - 1;
+    while (this.played < last) {
+      this.played++;
+      this.playBar(station, this.played, this.played * station.bar - ahead, now);
     }
-    while (this.nextChord < time) {
-      const notes = CHORDS[ORDER[this.chord++ % ORDER.length]];
-      notes.forEach((note, i) => this.pad(pitch(note), this.nextChord + i * 0.35, i ? 0.03 : 0.042));
-      this.rubab(notes, this.nextChord);
-      this.nextChord += CHORD_SECONDS;
+  }
+
+  playBar(station, number, start, now) {
+    const R = rng((number % 1e6) * 3 + this.station * 7919 + 1);
+    const notes = station.chords[station.order[number % station.order.length]];
+    const late = (at) => at < now - 0.05; // tuned in halfway: what is over is over
+    notes.forEach((note, i) =>
+      this.pad(pitch(note), Math.max(now, start + i * 0.35), i ? 0.03 : 0.042, start + station.bar + 4),
+    );
+    const pluck = (note, at, volume) => !late(at) && this.pluck(pitch(note), at, volume);
+    if (station.steps)
+      for (let i = 0; i < station.steps; i++) {
+        const volume = (i % 3 ? 0.05 : 0.09) + R() * 0.02;
+        const note = notes[[0, 2, 3, 1, 3, 2][i % 6]] + (R() < 0.2 ? 24 : 12);
+        if (R() < 0.88) pluck(note, start + (i / station.steps) * station.bar, volume);
+      }
+    else if (station.drone)
+      for (let i = 0; i * station.drone < station.bar - 0.1; i++)
+        pluck([-5, 0, 0, -12][i % 4], start + i * station.drone, 0.06);
+    else
+      for (
+        let at = 1;
+        at < station.bar - 1;
+        at += station.plucks[0] + R() * (station.plucks[1] - station.plucks[0])
+      )
+        pluck(notes[1 + Math.floor(R() * 3)] + 12, start + at, 0.07 + R() * 0.05);
+    if (R() < station.phrase) this.flutePhrase(station, start + R() * station.bar * 0.3, R, late);
+  }
+
+  /** Three to five notes that move by small steps. */
+  flutePhrase({ flute }, start, R, late) {
+    const count = 3 + Math.floor(R() * 3);
+    let place = Math.floor(R() * flute.length);
+    let time = start;
+    for (let i = 0; i < count; i++) {
+      place = Math.min(flute.length - 1, Math.max(0, place + Math.round(R() * 3.2 - 1.6)));
+      const length = i === count - 1 ? 2.6 + R() * 1.2 : 1 + R() * 0.9;
+      if (!late(time)) this.flute(pitch(flute[place]), time, length);
+      time += length * 0.92;
     }
-    while (this.nextPhrase < time) this.nextPhrase = this.flutePhrase(this.nextPhrase) + random(5, 12);
   }
 
   /** Two slightly detuned voices that swell and overlap with the next chord. */
-  pad(frequency, start, volume) {
+  pad(frequency, start, volume, end) {
     const { ctx } = this;
-    const length = CHORD_SECONDS + 4;
+    const length = end - start;
+    if (length < 1) return;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, start);
-    gain.gain.linearRampToValueAtTime(volume, start + 3.5);
-    gain.gain.setValueAtTime(volume, start + length - 5);
-    gain.gain.linearRampToValueAtTime(0, start + length);
+    gain.gain.linearRampToValueAtTime(volume, start + length * 0.27);
+    gain.gain.setValueAtTime(volume, start + length * 0.62);
+    gain.gain.linearRampToValueAtTime(0, end);
     const filter = ctx.createBiquadFilter();
     filter.type = 'lowpass';
     filter.frequency.value = Math.min(900, frequency * 3);
@@ -69,22 +157,8 @@ export class Music {
       voice.detune.value = detune;
       voice.connect(filter);
       voice.start(start);
-      voice.stop(start + length + 0.1);
+      voice.stop(end + 0.1);
     }
-  }
-
-  /** Three to five notes that move by small steps. Returns the time the phrase ends. */
-  flutePhrase(start) {
-    const count = 3 + Math.floor(Math.random() * 3);
-    let time = start;
-    for (let i = 0; i < count; i++) {
-      const step = Math.round(random(-1.6, 1.6));
-      this.flutePosition = Math.min(FLUTE_NOTES.length - 1, Math.max(0, this.flutePosition + step));
-      const length = i === count - 1 ? random(2.6, 3.8) : random(1, 1.9);
-      this.flute(pitch(FLUTE_NOTES[this.flutePosition]), time, length);
-      time += length * 0.92;
-    }
-    return time;
   }
 
   flute(frequency, start, length) {
@@ -120,14 +194,6 @@ export class Music {
     for (const voice of voices) {
       voice.start(start);
       voice.stop(start + length + 0.4);
-    }
-  }
-
-  /** A few quiet plucked notes from the chord. */
-  rubab(notes, start) {
-    for (let time = 1; time < CHORD_SECONDS - 1; time += random(1.6, 3)) {
-      const note = notes[1 + Math.floor(Math.random() * 3)];
-      this.pluck(pitch(note + 12), start + time, random(0.07, 0.12));
     }
   }
 

@@ -18,6 +18,7 @@ export const U = {
   uWet: { value: 0 },
   uSnow: { value: 0 },
   uSnowLine: { value: 640 },
+  uHeights: { value: 1 }, // world units in a metre of altitude
   uWind: { value: 0.4 },
   uAutumn: { value: 0 },
   uNight: { value: 0 },
@@ -56,8 +57,8 @@ vec3 aerial(vec3 col, vec3 wp){
 const V_PARS = /* glsl */ `
 varying vec3 vWP; varying float vSun; uniform vec3 uSunDir; uniform sampler2D uDem; uniform vec2 uDemSize; uniform float uTime, uWind;
 float sunVis(vec3 p){ // march the real DEM towards the sun: mountains throw valley-wide shadows
-  float v = 1.0, t = 34.0; p.y += 5.0;
-  for (int i = 0; i < 10; i++) { vec3 q = p + uSunDir * t; float h = textureLod(uDem, q.xz / uDemSize, 0.0).r; v = min(v, 0.5 + (q.y - h) / (t * 0.05 + 4.0)); t *= 1.62; }
+  float v = 1.0, t = 85.0; p.y += 12.0;
+  for (int i = 0; i < 10; i++) { vec3 q = p + uSunDir * t; float h = textureLod(uDem, q.xz / uDemSize, 0.0).r; v = min(v, 0.5 + (q.y - h) / (t * 0.05 + 10.0)); t *= 1.62; }
   return smoothstep(0.0, 1.0, v);
 }`;
 export function patch(material, options = {}) {
@@ -84,7 +85,7 @@ export function patch(material, options = {}) {
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',
-        '#include <common>\nvarying vec3 vWP; varying float vSun; uniform float uWet, uSnow, uSnowLine, uAutumn, uNight, uGrit; uniform sampler2D uNoise;\n' +
+        '#include <common>\nvarying vec3 vWP; varying float vSun; uniform float uWet, uSnow, uSnowLine, uHeights, uAutumn, uNight, uGrit; uniform sampler2D uNoise;\n' +
           GLSL_SKY +
           (options.fPars || ''),
       )
@@ -340,6 +341,7 @@ export function demTexture(world) {
   t.magFilter = t.minFilter = THREE.LinearFilter;
   t.needsUpdate = true;
   U.uDem.value = t;
+  U.uHeights.value = world.w.vs;
   U.uDemSize.value.set(world.sizeX, world.sizeZ);
 }
 

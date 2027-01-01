@@ -136,13 +136,36 @@ function fromAbove(dt, { heading, speed }) {
   return { eye, target: vec(here.x, here.y, here.z).addScaledVector(way, height * 0.17) };
 }
 
+const TITLE_SPOTS = [
+  [1, 1],
+  [-1, 1],
+  [0.25, 1],
+  [1, 0.62],
+  [-1, 0.62],
+];
+/** True when no railing, wall or parked car stands between the bike and a camera there. */
+function clearView(direction, distance) {
+  const { here, road, trip } = game;
+  for (let away = 1.3; away <= distance; away += 0.25) {
+    const [x, z] = [here.x - direction.x * away, here.z - direction.z * away];
+    for (const solids of road.solidsNear(trip.s)) if (solids.push(x, z, here.y + 0.4, 0.2)) return false;
+  }
+  return true;
+}
+
 function titleOrbit({ forward }) {
   const { here, weather, world } = game;
-  const angle = 0.62 + Math.sin(weather.t * 0.09) * 0.42;
-  const direction = forward.clone().setY(0).normalize().applyAxisAngle(UP, angle);
+  const swing = 0.62 + Math.sin(weather.t * 0.09) * 0.42;
+  const level = forward.clone().setY(0).normalize();
+  const towards = (side) => level.clone().applyAxisAngle(UP, swing * side);
+  game.titleSpot ??= TITLE_SPOTS.find(([side, near]) =>
+    [0.2, 0.62, 1.04].every((angle) => clearView(level.clone().applyAxisAngle(UP, angle * side), 4.7 * near)),
+  ) || [1, 0.62];
+  const [side, near] = game.titleSpot;
+  const direction = towards(side);
   const eye = vec(here.x, here.y + 0.95 + Math.sin(weather.t * 0.06) * 0.25, here.z).addScaledVector(
     direction,
-    -4.5,
+    -4.5 * near,
   );
   eye.y = Math.max(eye.y, world.height(eye.x, eye.z) + 0.5);
   const shift = innerWidth > 860 ? -innerWidth * 0.2 : 0; // the menu sits on the left

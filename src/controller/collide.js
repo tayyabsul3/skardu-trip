@@ -2,6 +2,7 @@
 import { clamp, HALF } from '../model/world.js';
 import { medianAt } from '../model/regions.js';
 import { game } from '../model/state.js';
+import { rocksNear } from './landslides.js';
 
 const BIKE = 0.38; // half the width of the bike
 const STEP = 0.3; // the way is tested this often, so nothing is too thin or the bike too fast
@@ -32,7 +33,7 @@ function touching(s, d) {
     const hit = solids.push(x, z, level, BIKE);
     if (hit) consider(inRoadTerms(hit));
   }
-  for (const item of road.obstaclesNear(s)) {
+  for (const item of [...road.obstaclesNear(s), ...rocksNear(s)]) {
     const [along, across] = [s - item.s, d - item.d];
     const away = Math.hypot(along, across) || 0.01;
     const by = item.radius + BIKE - away;

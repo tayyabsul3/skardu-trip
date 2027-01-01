@@ -10,7 +10,7 @@ export class RearView {
   constructor(renderer, scene) {
     this.renderer = renderer;
     this.scene = scene;
-    this.camera = new THREE.PerspectiveCamera(30, WIDTH / HEIGHT, 0.3, 6000);
+    this.camera = new THREE.PerspectiveCamera(30, WIDTH / HEIGHT, 0.3, 12000);
     this.target = new THREE.WebGLRenderTarget(WIDTH, HEIGHT, { type: THREE.HalfFloatType });
     this.frame = 0;
   }

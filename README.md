@@ -6,9 +6,12 @@ A motorbike game that runs in the browser. You ride the real road from Chakri Ro
 
 Run `npm install`, then `npm run dev` and open http://localhost:5247.
 
-**Keys:** W/S or arrows ride, A/D steer, Shift nitro, Space rear brake, H horn, T microphone (with friends), I and O gears, Q automatic or manual gears, F kick and G stick (with friends), E stop (ride up and brake first), get up or back to the road, R chai or a snack, hold S when stopped to push the bike back, V next camera, M map, Esc menu. Also: + and - camera height, B look back, P photo, C camp, Enter full screen, / key list. Every key can be changed in Settings. Gamepads work too.
+**Keys:** W/S or arrows ride, A/D steer, Shift nitro, Space rear brake, H horn, T microphone (with friends), Y tow rope (with friends), N radio station, I and O gears, Q automatic or manual gears, F kick and G stick (with friends), E stop (ride up and brake first), get up or back to the road, R chai or a snack, hold S when stopped to push the bike back, V next camera, M map, Esc menu. Also: + and - camera height, B look back, P photo, C camp, Enter full screen, / key list. Every key can be changed in Settings. Gamepads work too.
 
-- World: 1:2.5 scale of real elevation (AWS Terrain Tiles), roads and rivers (© OpenStreetMap contributors, ODbL). See `STRETCH` in `src/model/world.js`.
+- World: real size. One unit is one metre, so the whole trip takes about six hours. Saves are your friend. Elevation from AWS Terrain Tiles, roads and rivers © OpenStreetMap contributors, ODbL.
+- Each town has its own kind of buildings, see `LOCAL` in `src/model/regions.js` and `src/view/world/areaBuildings.js`.
+- Landslides block mountain roads, different ones each day. Wait for the loader, hold E to move rocks faster, or squeeze past on the low side.
+- Stop at Taxila, Besham, Lulusar, Babusar Top, Raikot Bridge, Jaglot and Kachura for a stamp. The card in Skardu shows stamps, numbers and your title.
 - Four lanes, two each way. Drive on the left. Watch for potholes until Saddar. GT Road has a concrete median.
 - Nitro refills slowly, and faster when you overtake.
 - Nothing rides by itself: you steer, change gear and park. Choose automatic or manual gears with the buttons beside the speed. You only fall when you hit something at about 60 km/h or more.
@@ -27,7 +30,9 @@ Up to four riders. In the main menu choose **Ride with friends**, open a room, t
 - Everyone shares one clock, one weather and the same traffic. Petrol, money, meters and saves stay your own.
 - Voice chat: press T (or the microphone button) to switch your microphone on or off. It starts off. Speech passes through the room server and is not kept. It needs an https link or localhost, and a current Chrome, Edge, Firefox or Safari. Headphones stop echo.
 - Fighting: ride beside a friend and press F to kick or G to swing a stick. Each hit takes balance; at zero they fall. After a fall nobody can hit you for 4 seconds. Switch it off for yourself in Settings, Gameplay.
-- Friends hear your horn, louder when they are near.
+- Friends hear your horn and voice, louder when they are near. Far friends sound like a phone call.
+- One radio for the room: press N and the station changes for everyone.
+- Press Y beside a friend to tie a tow rope, for example when they are stuck off the road or out of petrol.
 - The night passes when everyone in the room chooses to sleep. Chai, food and naps do not skip time in a room.
 - The menu does not stop time in a room: your bike brakes and waits.
 - Rooms live in memory, so they disappear when everyone leaves.
@@ -36,7 +41,7 @@ Up to four riders. In the main menu choose **Ride with friends**, open a room, t
 
 ## Changing things
 
-To change a town, edit `TOWNS` and `STREETS` in `src/model/regions.js`.
+To change a town, edit `TOWNS` and `LOCAL` in `src/model/regions.js`.
 
 Road remarks are spoken by the browser's Urdu voice, or a Hindi one if there is none. For real voices, put recordings in `src/voices` (names are listed there).
 

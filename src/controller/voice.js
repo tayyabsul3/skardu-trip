@@ -1,4 +1,5 @@
 // Voice chat in a room. The microphone is off until you switch it on, and never stays on after you leave
+import { clamp } from '../model/world.js';
 import { SET } from '../model/settings.js';
 import { $, game, now } from '../model/state.js';
 import { Microphone, Speaker, canTalk } from '../view/audio/voiceChat.js';
@@ -6,6 +7,7 @@ import { sound } from '../view/stage.js';
 import { keyLabel, toast } from '../view/ui/hud.js';
 
 const STILL_TALKING = 0.35; // seconds after the last packet
+const EARSHOT = { full: 14, none: 130 }; // metres
 const speaker = new Speaker();
 const lastHeard = new Map(); // rider id -> when their voice last arrived
 let microphone = null;
@@ -62,6 +64,12 @@ export function hearFriend(rider, bytes) {
   lastHeard.set(rider.id, now());
   speaker.setVolume(SET.friends / 100);
   speaker.play(rider.slot, bytes);
+}
+/** Called for every drawn frame. side: -1 left to 1 right. Returns true when they sound like a phone call. */
+export function placeVoice(rider, distance, side) {
+  const near = clamp(1 - (distance - EARSHOT.full) / (EARSHOT.none - EARSHOT.full)) ** 1.6;
+  speaker.place(rider.slot, near, side * clamp(distance / 6), SET.phone);
+  return SET.phone && near < 0.3;
 }
 export function forgetVoice(rider) {
   speaker.close(rider.slot);

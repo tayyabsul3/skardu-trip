@@ -3,6 +3,7 @@
 import { clamp, lerp, LANE, LANE_WIDTH } from '../model/world.js';
 import { GRAVITY } from '../model/ride.js';
 import { FLEET, buildVehicle } from '../view/vehicles/models.js';
+import { isBlocked } from '../model/slides.js';
 import { roadDamage } from '../model/regions.js';
 import { VEHICLE_FIELDS } from '../net/protocol.js';
 
@@ -10,6 +11,7 @@ const DESPAWN = 620; // vehicles further away than this are recycled
 const SPAWN_NEAR = 330;
 const SPAWN_FAR = 600;
 const FOLLOW_GAP = 22;
+const STOPS_BEFORE = 22; // metres between a landslide and the first vehicle that waits
 const FAST = 13; // cars quicker than this like the inner lane
 const LANE_CHANGE = 2.4; // sideways units per second
 const FRIEND_ROOM = 250; // nothing appears this close to a friend
@@ -31,6 +33,7 @@ export class Traffic {
     /** Other riders: { s, d, v, down }. Empty when riding alone. */
     this.others = [];
     this.shared = false; // in a room
+    this.blocks = []; // landslides that still close the road, see landslides.js
     this.playerS = 0;
     /**
      * Vehicles on the road now. Each has s, d, dir (1 = your way), speed, length, halfWidth.
@@ -78,6 +81,7 @@ export class Traffic {
     const s = player.s + ahead * (SPAWN_NEAR + Math.random() * (SPAWN_FAR - SPAWN_NEAR));
     if (s < 260 || s > world.len - 120) return;
     if (this.others.some((rider) => Math.abs(rider.s - s) < FRIEND_ROOM)) return;
+    if (this.blocks.some((slide) => Math.abs(slide.s - s) < 45)) return;
     const elevation = world.at(s, 0, this.point).el;
     const choices = this.waiting.filter((v) => elevation < (v.highest || 9999));
     if (!choices.length) return;
@@ -104,6 +108,11 @@ export class Traffic {
       if (other === vehicle || other.dir !== dir || Math.abs(other.d - vehicle.d) > 2.3) continue;
       const gap = (other.s - s) * dir - (other.length + vehicle.length) / 2 + 4;
       if (gap > 0 && gap < FOLLOW_GAP) wanted = Math.min(wanted, other.speed * (gap / FOLLOW_GAP));
+    }
+    for (const slide of this.blocks) {
+      if (!isBlocked(slide, dir)) continue;
+      const gap = (slide.s - s) * dir - vehicle.length / 2 - STOPS_BEFORE;
+      if (gap > -6 && gap < 60) wanted = clamp(gap * 0.5, 0, wanted);
     }
     for (const rider of riders) {
       const gap = (rider.s - s) * dir - vehicle.length / 2;

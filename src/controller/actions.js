@@ -11,6 +11,9 @@ import { openStop } from './stops.js';
 import { pause } from './screens.js';
 import { takePhoto, togglePhotoMode } from './photo.js';
 import { attack } from './fight.js';
+import { slideHere } from './landslides.js';
+import { nextStation } from './radio.js';
+import { toggleRope } from './rope.js';
 import { toggleMic } from './voice.js';
 import { playAction } from './gestures.js';
 import { getUnstuck } from './crash.js';
@@ -43,6 +46,7 @@ const ALWAYS = {
   controls: () => toggleKeyList(),
   fullscreen: toggleFullScreen,
   mic: toggleMic,
+  radio: nextStation,
 };
 
 function showView(view) {
@@ -54,6 +58,7 @@ function showView(view) {
 
 function drinkChai(trip) {
   trip.cups--;
+  trip.stats.chai++;
   trip.warm = clamp(trip.warm + 0.4);
   trip.fatigue = clamp(trip.fatigue - 0.12);
   trip.hunger = clamp(trip.hunger - 0.04);
@@ -87,10 +92,12 @@ const RIDING = {
   gearManual: () => setGears('manual'),
   kick: () => attack('kick'),
   stick: () => attack('stick'),
+  rope: toggleRope,
   camUp: () => moveCamera(1),
   camDown: () => moveCamera(-1),
   /** One key for whatever makes sense here. The prompt on screen says what it will do. */
   use() {
+    if (game.trip.v < 1 && slideHere()) return; // held down: you are moving rocks, see landslides.js
     if (game.stuck > 1) getUnstuck();
     else if (game.stopState === 'here') openStop(game.near);
     else if (game.trip.fuel <= 0) askForPetrol();

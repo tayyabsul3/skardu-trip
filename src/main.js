@@ -22,6 +22,9 @@ import { readCode } from './net/protocol.js';
 import { checkpoint } from './controller/saving.js';
 import { fail, frameClock, menu, planTrip, startRiding } from './controller/screens.js';
 import { updateTogether } from './controller/together.js';
+import { updateLandslides } from './controller/landslides.js';
+import { updateRope } from './controller/rope.js';
+import { newStats } from './model/journal.js';
 import { friendSpots, joinRoom, shareMyRide, startNearFriends, wasInRoom } from './controller/friends.js';
 import { updatePump } from './controller/stops.js';
 import { updateGesture } from './controller/gestures.js';
@@ -31,7 +34,7 @@ import { STORY } from './model/story.js';
 import { VIEWS } from './view/camera.js';
 
 const HUD_INTERVAL = 0.12;
-const MAP = 4; // 4: the real line all the way, twice as long. Saves from older maps are moved along, see movedDistance()
+const MAP = 5; // 5: the real line at its real length, one unit is one metre. Saves from older maps are moved along, see movedDistance()
 
 // ---------- building a trip
 function newTrip(plan, bikeSpec) {
@@ -52,6 +55,9 @@ function newTrip(plan, bikeSpec) {
     jerry: plan.pack.includes('jerry') ? 1 : 0,
     cups: plan.pack.includes('thermos') ? 3 : 0,
     seen: ['Chakri Road'],
+    stamps: {}, // place -> the day you were there
+    stats: newStats(),
+    cleared: {}, // landslides of today: number -> share that is cleared
     wx: plan.month === 6 ? 'fair' : 'clear',
   };
 }
@@ -68,6 +74,8 @@ function upgradeTrip(trip, world) {
   if (!Number.isFinite(trip.hunger)) trip.hunger = tiredness;
   if (!Number.isFinite(trip.fatigue)) trip.fatigue = tiredness;
   trip.snacks ??= 0;
+  trip.stamps ??= {};
+  trip.stats = { ...newStats(), ...trip.stats };
   delete trip.energy;
   return trip;
 }
@@ -269,6 +277,8 @@ function frame() {
 
 function advance(dt) {
   updateTogether(dt);
+  updateLandslides(dt);
+  updateRope(dt);
   if (game.mode === 'ride') return simulate(dt);
   if (game.mode === 'photo' && !game.room) return;
   const cameFrom = { menu: game.modeBeforeMenu, photo: game.photoFrom }[game.mode];

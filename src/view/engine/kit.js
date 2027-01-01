@@ -18,6 +18,11 @@ export const poolGeo = (width, depth, color, strength) => {
   );
   return geometry;
 };
+/** A letter in front of a colour gives it a real surface: 'b#8a4f3a' is brick. Drawn by the wall material. */
+const SURFACES = { b: 1, s: 2, p: 3, t: 4, w: 5, c: 6 }; // brick, stone, old plaster, tin, wood, stone chips
+/** The plain colour, for paint that must match. */
+export const paintOf = (color) =>
+  new THREE.Color(typeof color === 'string' && color[1] === '#' ? color.slice(1) : color);
 const DUST = new THREE.Color(1.04, 1, 0.92);
 export class Kit {
   // accumulates primitives with vertex colours into one mesh
@@ -35,7 +40,8 @@ export class Kit {
     const geometry = source.index ? source.toNonIndexed() : source.clone();
     geometry.deleteAttribute('uv');
     if (geometry.attributes.uv1) geometry.deleteAttribute('uv1');
-    const tint = new THREE.Color(color);
+    const tint = paintOf(color);
+    const surface = (typeof color === 'string' && color[1] === '#' && SURFACES[color[0]]) || 0;
     if (this.fade && (!glow || glow === 'g')) {
       const light = tint.r * 0.3 + tint.g * 0.55 + tint.b * 0.15;
       tint.lerp(DUST.clone().multiplyScalar(light * 0.94), this.fade);
@@ -43,7 +49,7 @@ export class Kit {
     const count = geometry.attributes.position.count;
     const colors = new Float32Array(count * 3);
     for (let i = 0; i < count; i++) {
-      colors[i * 3] = tint.r;
+      colors[i * 3] = tint.r + surface * 2; // no colour is above 1, so the surface travels with the red
       colors[i * 3 + 1] = tint.g;
       colors[i * 3 + 2] = tint.b;
     }

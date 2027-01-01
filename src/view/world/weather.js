@@ -281,7 +281,7 @@ export class Weather {
     U.uWet.value = this.wet;
     U.uSnow.value = this.snowAcc;
     U.uFogD.value =
-      (1 / lerp(9500, 15000, hiAlt)) *
+      (1 / lerp(15000, 26000, hiAlt)) *
       current.fog *
       (1 + smooth(12, 2, Math.abs(elevation)) * 0.6) *
       (1 + dust * 2.6);

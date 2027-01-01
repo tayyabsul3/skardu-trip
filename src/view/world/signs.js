@@ -138,6 +138,14 @@ export const BOARDS = [
   ['صدر بک ہاؤس', 'SADDAR BOOK HOUSE', '#23407a', '#ffffff'],
   ['پبلک سکول', 'PUBLIC SCHOOL', '#1f7a4d', '#ffffff'],
   ['گندھارا آرٹ', 'GANDHARA ART', '#5b4630', '#f3e0b5'],
+  ['اباسین ہوٹل', 'ABASEEN HOTEL', '#1d5a4a', '#ffffff'],
+  ['چپلی کباب', 'CHAPLI KABAB', '#8c2418', '#ffe39a'],
+  ['ہزارہ سویٹس', 'HAZARA SWEETS', '#efe9da', '#a3261b'],
+  ['ریشم پلازہ', 'RESHAM PLAZA', '#1f6a48', '#ffffff'],
+  ['وادی کاٹیجز', 'WADI COTTAGES', '#5a3a22', '#ffe9b0'],
+  ['پائن ہوٹل', 'PINE TOP HOTEL', '#23462f', '#ffffff'],
+  ['رینٹ اے جیپ', 'RENT A JEEP', '#e2b31a', '#1a1a1a'],
+  ['پشاوری قہوہ', 'QEHWA & KARAHI', '#24303c', '#ffcf6a'],
 ];
 export const BOARD_ROWS = BOARDS.length / 4;
 export function boardAtlas() {

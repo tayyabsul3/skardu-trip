@@ -10,6 +10,7 @@ import { fadeThrough, hoursUntil, passHours } from './time.js';
 import { awakeFriends } from './together.js';
 import { showPostcard, togglePhotoMode } from './photo.js';
 import { playAction } from './gestures.js';
+import { giveStamp } from './journal.js';
 import { standStill, startLeaving } from './parking.js';
 
 const rupees = (amount) => `Rs ${Math.round(amount).toLocaleString()}`;
@@ -24,6 +25,7 @@ const SERVICES = {
     gesture: 'chai',
     after(trip) {
       sound.pourChai();
+      trip.stats.chai++;
       if (packed('thermos')) trip.cups = 3;
       return trip.cups ? 'Karak aur meethi. Thermos bhi bhar diya.' : 'Karak aur meethi.';
     },
@@ -96,6 +98,7 @@ export function openStop(stop, isCamp = false) {
   if (stop.type === 'fuel') game.stopMessage = 'Button dabaye rakhein, bhai petrol daal dega.';
   else if (isCamp) game.stopMessage = 'Tent lag gaya. Raat ko bas hawa aur darya ki awaaz.';
   else game.stopMessage = STORY[stop.name] || 'Chai charhi hui hai. Charpai khali hai, aa jayein.';
+  if (!isCamp) giveStamp(stop.name);
   drawStopPanel();
   autosave();
 }

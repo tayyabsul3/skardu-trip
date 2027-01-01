@@ -1,6 +1,7 @@
 // Pieces shared by the town buildings: shop fronts, roofs, windows, street clutter.
 // Local axes: +x runs along the street, +z faces the road, the front wall is at z = 0
 import * as THREE from 'three';
+import { paintOf } from '../engine/kit.js';
 
 export const pick = (R, list) => list[Math.floor(R() * list.length)];
 export const at = (base, x, y, z, turnY = 0) =>
@@ -13,7 +14,17 @@ export function plot(road, distance, side, front) {
 }
 
 const SHUTTERS = ['#51707e', '#4f7a5a', '#8a4436', '#6c6f72', '#2f5f8a', '#8d8f8c'];
-const GOODS = ['#c0392b', '#e0a030', '#2f7a4a', '#d8d2c0', '#35608a', '#e07a2a', '#b45a8a'];
+const GOODS = [
+  '#7d3b30',
+  '#a88448',
+  '#4a6350',
+  '#b9b2a0',
+  '#4a5f73',
+  '#94683f',
+  '#6f5f58',
+  '#c8bfa8',
+  '#5a4a3a',
+];
 
 /** One shop: open with goods outside, or a closed roller shutter. x is its middle. */
 export function shop(kit, base, x, width, R, { board, z = 0, height = 2.5, open = R() < 0.72 } = {}) {
@@ -123,7 +134,7 @@ export function gableRoof(kit, base, width, depth, y, z, rise, color, wall) {
   const run = depth / 2 + over;
   const slope = Math.atan(rise / (depth / 2));
   const length = run / Math.cos(slope);
-  const rib = new THREE.Color(color).multiplyScalar(0.72);
+  const rib = paintOf(color).multiplyScalar(0.72);
   for (const way of [-1, 1]) {
     const middle = y + rise - (Math.tan(slope) * run) / 2;
     kit.box(width + 1, 0.09, length, color, base, 0, middle + 0.06, z + (way * run) / 2, 0, 0, way * slope);
@@ -168,7 +179,7 @@ export function hipRoof(kit, base, width, depth, y, z, rise, color) {
     [0, 3, 4],
   ];
   kit.add(solidFrom(points, faces), color, at(base, 0, y, z));
-  kit.box(w * 2, 0.14, d * 2, new THREE.Color(color).multiplyScalar(0.7), base, 0, y - 0.05, z);
+  kit.box(w * 2, 0.14, d * 2, paintOf(color).multiplyScalar(0.7), base, 0, y - 0.05, z);
 }
 
 export function waterTank(kit, base, x, y, z, R) {
@@ -293,6 +304,6 @@ export function cable(kit, from, to, sag, thick = 0.03, color = '#1b1a18', piece
     const [a, b] = [point(i / pieces), point((i + 1) / pieces)];
     const matrix = new THREE.Matrix4().lookAt(a, b, new THREE.Vector3(0, 1, 0));
     matrix.setPosition(a.clone().add(b).multiplyScalar(0.5));
-    kit.box(thick, thick, a.distanceTo(b), color, matrix);
+    kit.box(thick, thick, a.distanceTo(b), color, matrix, 0, 0, 0, 0, 'c');
   }
 }

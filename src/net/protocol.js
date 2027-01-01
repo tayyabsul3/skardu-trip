@@ -3,7 +3,7 @@ export const ROOM_PATH = '/rooms';
 export const MAX_RIDERS = 4;
 export const MAX_VOICE = 700; // bytes in one packet of speech
 /** What riders do to each other. The rider who is hit answers with 'felt', 'fell' or 'safe'. */
-export const HITS = ['kick', 'stick', 'felt', 'fell', 'safe'];
+export const HITS = ['kick', 'stick', 'felt', 'fell', 'safe', 'rope', 'cut']; // the last two: the tow rope
 export const STATUS = { ride: 0, stop: 1, menu: 2, away: 3, sleep: 4 };
 const BIKE_KINDS = ['cg125', 'cd70', 'gs150'];
 const WEATHER = ['clear', 'fair', 'overcast', 'rain', 'storm', 'mist', 'snow', 'dust'];
@@ -93,10 +93,17 @@ export const isState = (list) =>
 
 // ---------- the world everyone shares, see src/controller/together.js
 export function cleanWorld(world) {
-  const { hour, day, turn, weather, mornings } = world || {};
-  const whole = [day, turn, mornings].every((n) => Number.isInteger(n) && n >= 0 && n < 1e6);
+  const { hour, day, turn, weather, mornings, station = 0, tuned = 0 } = world || {};
+  const whole = [day, turn, mornings, station, tuned].every((n) => Number.isInteger(n) && n >= 0 && n < 1e6);
   if (!whole || !Number.isFinite(hour) || hour < 0 || hour >= 24 || !WEATHER.includes(weather)) return null;
-  return { hour, day, turn, weather, mornings };
+  return { hour, day, turn, weather, mornings, station, tuned };
+}
+
+/** How far a landslide has been cleared, 0 to 1. */
+export function cleanSlide(slide) {
+  const { id, clear, helping } = slide || {};
+  if (!Number.isInteger(id) || id < 0 || id > 1e9 || !(clear >= 0 && clear <= 1)) return null;
+  return { id, clear, helping: helping === true };
 }
 
 /** Vehicles travel as a flat list: the sender's time, then these numbers for each vehicle. */

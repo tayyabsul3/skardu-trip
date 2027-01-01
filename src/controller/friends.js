@@ -15,7 +15,9 @@ import { bikeOnGround } from './offroad.js';
 import { receiveTraffic, receiveWorld } from './together.js';
 import { cancelSleep } from './stops.js';
 import { hearFight } from './fight.js';
-import { forgetVoice, hearFriend, isTalking, leaveVoice } from './voice.js';
+import { forgetVoice, hearFriend, isTalking, leaveVoice, placeVoice } from './voice.js';
+import { hearRope, isRope } from './rope.js';
+import { hearSlide, tellCleared } from './landslides.js';
 
 const SEND_INTERVAL = 1 / 14;
 const DELAY = 0.17; // friends are shown slightly in the past, so there is always a next update to move towards
@@ -49,13 +51,17 @@ export async function joinRoom(plan, create) {
     trip: { route, month, hour },
     create,
     on: {
-      joined: (rider) => toast(`${rider.name} ab aap ke saath hain.`, 3000),
+      joined(rider) {
+        toast(`${rider.name} ab aap ke saath hain.`, 3000);
+        tellCleared(room);
+      },
       left(rider) {
         forgetVoice(rider);
         toast(`${rider.name} room se nikal gaye.`, 3000);
       },
       voice: hearFriend,
-      hit: hearFight,
+      hit: (rider, kind, side) => (isRope(kind) ? hearRope(rider, kind) : hearFight(rider, kind, side)),
+      slide: hearSlide,
       lost: () => toast('Room se raabta toot gaya. Dobara koshish ho rahi hai.', 3000),
       back() {
         sayAway();
@@ -323,12 +329,16 @@ function placeTag({ tag, point }, distance) {
   tag.style.transform = `translate(${x}px, ${y}px) translate(-50%, -100%)`;
 }
 
-/** A friend's horn: loud beside you, faint far away, from the side they are on. */
-function hearHorn({ rider, state, point }, distance) {
+/** A friend's horn and voice: loud beside you, faint far away, from the side they are on. */
+function hearThem(body, distance) {
+  const { rider, state, point } = body;
   const loudness = state.horn ? Math.max(0, 1 - distance / HORN_HEARD) ** 1.5 : 0;
   const [x, , z] = camera.matrixWorld.elements; // the direction of the right ear
   const across = (point.x - camera.position.x) * x + (point.z - camera.position.z) * z;
-  sound.soundHorn(rider.id, loudness < 0.02 ? 0 : loudness, clamp(across / (distance + 1), -1, 1) * 0.8);
+  const side = clamp(across / (distance + 1), -1, 1) * 0.8;
+  sound.soundHorn(rider.id, loudness < 0.02 ? 0 : loudness, side);
+  const apart = Math.hypot(point.x - game.here.x, point.z - game.here.z); // from the bike, not the camera
+  body.onPhone = placeVoice(rider, apart, side);
 }
 
 /** Called for every drawn frame, after the camera has moved. */
@@ -348,7 +358,7 @@ export function updateFriends(dt) {
     if (body.isNear) animate(body, dt);
     placeTag(body, distance);
     body.tag.classList.toggle('talking', isTalking(rider));
-    hearHorn(body, distance);
+    hearThem(body, distance);
     if (state.crashSide && !body.crashWas && distance < HEARD)
       sound.crash('vehicle', 0.7 * (1 - distance / HEARD));
     body.crashWas = state.crashSide;
@@ -390,7 +400,7 @@ export function updateFriendList() {
   else if (room) {
     const rows = [...room.riders.values()].map((rider) => {
       const body = bodies.get(rider.id) || {};
-      return `<p class="${isTalking(rider) ? 'talking' : ''}" style="--rider:${colorOf(rider)}"><b>${rider.name}</b> ${whereabouts(body)}</p>`;
+      return `<p class="${isTalking(rider) ? (body.onPhone ? 'talking phone' : 'talking') : ''}" style="--rider:${colorOf(rider)}"><b>${rider.name}</b> ${whereabouts(body)}</p>`;
     });
     const invite = rows.length ? '' : `<p>Room <b>${room.code}</b>. Press Esc to invite friends</p>`;
     html = rows.join('') + invite;
