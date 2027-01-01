@@ -85,7 +85,7 @@ export const STRETCH = 10;
 /** Where each town was on map 3, in points along the road. */
 const OLD_TOWNS = {
   babusar: {
-    'Chakri Road': 104,
+    Pindi: 104,
     'Qasim Base': 279,
     Saddar: 346,
     Tarnol: 737,
@@ -108,7 +108,7 @@ const OLD_TOWNS = {
     Skardu: 14886,
   },
   kkh: {
-    'Chakri Road': 104,
+    Pindi: 104,
     'Qasim Base': 279,
     Saddar: 346,
     Tarnol: 737,
@@ -133,7 +133,7 @@ const OLD_TOWNS = {
 /** The same on map 4, which was 1:2.5. */
 const MAP_4_TOWNS = {
   babusar: {
-    'Chakri Road': 200,
+    Pindi: 200,
     'Qasim Base': 508,
     Saddar: 701,
     Tarnol: 1502,
@@ -156,7 +156,7 @@ const MAP_4_TOWNS = {
     Skardu: 30098,
   },
   kkh: {
-    'Chakri Road': 200,
+    Pindi: 200,
     'Qasim Base': 508,
     Saddar: 701,
     Tarnol: 1502,
@@ -180,7 +180,7 @@ const MAP_4_TOWNS = {
 
 /**
  * Where a distance saved on an older map is now: at the same share of the way between two towns.
- * Map 1 began in Saddar at 1:10. Map 2 began on Chakri Road, map 3 had the real turns up to Hasan Abdal, map 4
+ * Map 1 began in Saddar at 1:10. Map 2 began where the trip starts now, map 3 had the real turns up to Hasan Abdal, map 4
  * had them everywhere.
  */
 export function movedDistance(world, s, map) {
@@ -253,7 +253,7 @@ export class World {
         this.town[i] = Math.max(this.town[i], weight * t.sz);
       }
     }
-    // Rawalpindi is one long city: houses and shops line the road from Chakri Road until GT Road opens up
+    // Rawalpindi is one long city: houses and shops line the road from the start until GT Road opens up
     if (r.marks)
       for (let i = 0; i < r.marks.tarnol + 120; i++) {
         // then come loose workshops and walls as far as Tarnol

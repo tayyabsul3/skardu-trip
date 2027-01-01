@@ -42,7 +42,7 @@ The split is by job, not strict: some controllers show a message through `view/u
 
 ## The road
 
-- `tools/baked/*-line.json` are the real road lines from Chakri Road to Skardu.
+- `tools/baked/*-line.json` are the real road lines from Pindi to Skardu.
 - `node tools/route.mjs` turns them into the road, bridges and rivers of the game, `node tools/streets.mjs` into the streets on the map.
 - The world is real size: one unit is one metre.
 - Everything built beside the road is solid: `world/solids.js` keeps the footprints, `controller/collide.js` tests the bike against them.

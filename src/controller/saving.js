@@ -9,7 +9,7 @@ export const makeSave = (place) => ({
   o: game.plan,
   st: { ...game.trip, seen: [...game.trip.seen], v: 0, wx: game.weather.kind },
   km: Math.round(game.here.km || 0),
-  place: place || $('#place b').textContent || 'Chakri Road',
+  place: place || $('#place b').textContent || 'Pindi',
   when: Date.now(),
   thumb: game.thumbnail,
 });

@@ -279,7 +279,7 @@ function gridStation({ kit, base, R }) {
  * half: how much street it needs on each side, 0 when it stands behind the houses. far: also drawn from far away
  */
 const SITES = [
-  { town: 'Chakri Road', offset: 150, side: -1, front: 10, half: 21, build: societyGate },
+  { town: 'Pindi', offset: 150, side: -1, front: 10, half: 21, build: societyGate },
   { town: 'Qasim Base', offset: 56, side: -1, front: 10, half: 9, build: helicopter },
   { town: 'Taxila', offset: -900, side: 1, front: 16, half: 10, build: margallaObelisk, far: true },
   { town: 'Taxila', offset: 120, side: 1, front: 13, half: 19, build: stupa },
