@@ -1,6 +1,7 @@
 // The connection to a room of friends
 import {
   HITS,
+  MAX_RIDERS,
   MAX_VOICE,
   ROOM_PATH,
   cleanRider,
@@ -17,7 +18,7 @@ const SNAPSHOTS = 30; // updates kept for each friend
 const JOINED_ELSEWHERE = 4001;
 const REASONS = {
   'no-room': 'No room with this code. Ask your friend to open the game first.',
-  full: 'This room is full. Four riders is the limit.',
+  full: `This room is full. ${MAX_RIDERS} riders is the limit.`,
   'other-road': 'This room is riding the other road.',
   busy: 'Too many rooms are open. Try again later.',
   offline: 'The room server did not answer.',

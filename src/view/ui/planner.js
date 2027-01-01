@@ -1,7 +1,7 @@
 import { BIKES } from '../vehicles/bike.js';
 import { SET, keep } from '../../model/settings.js';
 import { clamp } from '../../model/world.js';
-import { CODE_LENGTH, cleanName, newCode, readCode } from '../../net/protocol.js';
+import { CODE_LENGTH, MAX_RIDERS, cleanName, newCode, readCode } from '../../net/protocol.js';
 export const ITEMS = {
   jacket: ['Warm jacket', 'Slower heat loss'],
   raincoat: ['Rain suit', 'Stay dry in storms'],
@@ -63,7 +63,7 @@ export async function planner(element, onGo, onBack, friends = null) {
       try {
         const room = await friends.look(asked);
         if (code !== asked) return;
-        codeNote = room.full ? 'This room is full. Four riders is the limit.' : '';
+        codeNote = room.full ? `This room is full. ${MAX_RIDERS} riders is the limit.` : '';
         if (!room.full) {
           found = room;
           Object.assign(choice, room.trip);
