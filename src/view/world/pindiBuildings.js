@@ -1,4 +1,4 @@
-// The first stretch of the ride: housing societies on Chakri Road, then the cantonment around Qasim Base.
+// The first stretch of the ride: housing societies on the edge of Pindi, then the cantonment around Qasim Base.
 // Same rules as townBuildings.js: each one takes a site and faces +z
 import * as THREE from 'three';
 import { person } from './people.js';

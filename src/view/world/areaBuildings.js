@@ -1,4 +1,4 @@
-// Buildings that belong to one place, studied from photos of the real streets: the plazas of Chakri Road, colonial
+// Buildings that belong to one place, studied from photos of the real streets: the plazas of Pindi, colonial
 // Saddar, stone-chip Taxila, the hill bazaars, Kaghan's huts, Naran's hotels, raw concrete Chilas, low Skardu.
 // Same rules as townBuildings.js: each one takes a site and faces +z
 import * as THREE from 'three';
@@ -130,7 +130,7 @@ function block({ kit, base, width }, depth, height, wall) {
   kit.box(width - 0.06, height, depth, wall, base, 0, height / 2, -depth / 2);
 }
 
-// ---------- Chakri Road
+// ---------- Pindi
 /** Tan plaza with red bands round the balconies and a red-framed glass tower on one side. */
 function bandPlaza(site) {
   const { kit, base, width, R } = site;

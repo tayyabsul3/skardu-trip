@@ -7,10 +7,12 @@ const AUTO_KEY = TEST + 'skardu-auto-v2';
 const OLD_KEY = TEST + 'skardu-trip-save'; // from the first version of the game
 const PENDING_KEY = 'skardu-pending'; // the save to open after the page restarts
 const TRIPS_KEPT = 3;
+const OLD_START = 'Chakri Road';
 
 function read(key, storage = localStorage) {
   try {
-    return JSON.parse(storage.getItem(key));
+    // the first stop had another name once, older saves still hold it
+    return JSON.parse(storage.getItem(key).replaceAll(OLD_START, 'Pindi'));
   } catch {
     return null;
   }

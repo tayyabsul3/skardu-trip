@@ -54,7 +54,7 @@ function newTrip(plan, bikeSpec) {
     snacks: plan.pack.includes('snacks') ? 4 : 0,
     jerry: plan.pack.includes('jerry') ? 1 : 0,
     cups: plan.pack.includes('thermos') ? 3 : 0,
-    seen: ['Chakri Road'],
+    seen: ['Pindi'],
     stamps: {}, // place -> the day you were there
     stats: newStats(),
     cleared: {}, // landslides of today: number -> share that is cleared
@@ -206,8 +206,8 @@ async function begin(plan, save, { asTitle = false, room = null } = {}) {
   $('#load').classList.add('off');
   if (asTitle) return menu.open('title');
   if (save) return startRiding('Chalo, phir se sarak par.');
-  startRiding(friend ? `${friend.name} ke saath safar shuru.` : STORY['Chakri Road']);
-  checkpoint(trip.s < 100 ? 'Chakri Road' : 'Joined the ride');
+  startRiding(friend ? `${friend.name} ke saath safar shuru.` : STORY.Pindi);
+  checkpoint(trip.s < 100 ? 'Pindi' : 'Joined the ride');
 }
 
 // ---------- frame loop

@@ -1,5 +1,5 @@
 // The rough side of the road: raw plaster shops, shacks, scaffolding, brick walls and rubbish plots,
-// modelled after street photos of Chakri Road, Dhamial Road, Saddar and GT Road.
+// modelled after street photos of Pindi, Dhamial Road, Saddar and GT Road.
 // Same rules as townBuildings.js: each one takes a site and faces +z
 import * as THREE from 'three';
 import { person } from './people.js';

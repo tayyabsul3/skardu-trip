@@ -37,7 +37,7 @@ export async function planner(element, onGo, onBack, friends = null) {
     bike: 'cg125',
     tint: TINT[0],
     pack: ['jacket', 'thermos', 'tools', 'raincoat'],
-    start: 'Chakri Road',
+    start: 'Pindi',
     hour: 5.5,
   };
   const lastName = localStorage.getItem(NAME_KEY);
@@ -228,7 +228,7 @@ export async function planner(element, onGo, onBack, friends = null) {
           if (t.i > points) continue;
           const [x, y] = toScreen(road, t.i);
           const mainTowns = [
-            'Chakri Road',
+            'Pindi',
             'Skardu',
             'Babusar Top',
             'Chilas',

@@ -1,6 +1,6 @@
 # Skardu Trip
 
-A motorbike game that runs in the browser. You ride the real road from Chakri Road in Rawalpindi to Skardu, alone or with up to three friends. The turns, hills and rivers come from real map data.
+A motorbike game that runs in the browser. You ride the real road from Rawalpindi to Skardu, alone or with up to three friends. The turns, hills and rivers come from real map data.
 
 **New to the code?** Read [docs/PROJECT.md](docs/PROJECT.md) first.
 

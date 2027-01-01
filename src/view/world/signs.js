@@ -3,7 +3,7 @@ import { canvasTex } from '../engine/gfx.js';
 
 export const URDU_FONT = '"Noto Nastaliq Urdu","Jameel Noori Nastaleeq","Geeza Pro",sans-serif';
 export const URDU = {
-  'Chakri Road': 'چکری روڈ',
+  Pindi: 'پنڈی',
   'Qasim Base': 'قاسم بیس',
   Saddar: 'صدر راولپنڈی',
   Tarnol: 'ترنول',

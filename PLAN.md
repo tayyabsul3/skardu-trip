@@ -6,7 +6,7 @@ Made from Google Maps street photos and news reports. The photos are only a refe
 
 | Part | Look | Road |
 | ---- | ---- | ---- |
-| Chakri Road | grey raw-plaster shops, shutters, scaffolding, brick walls with painted ads, rubble, dust, bare trees, H-poles and too many wires | broken, big potholes, no paint |
+| Pindi | grey raw-plaster shops, shutters, scaffolding, brick walls with painted ads, rubble, dust, bare trees, H-poles and too many wires | broken, big potholes, no paint |
 | Dhamial Road, Dhoke Syedan | denser and poorer: shacks of tin and brick, open drains, rubbish plots | worst |
 | Qasim Base | long cantonment walls, sentry posts, open land | broken |
 | Saddar | dark stained concrete blocks, big hoardings, bright shops at street level | worn, faded paint |

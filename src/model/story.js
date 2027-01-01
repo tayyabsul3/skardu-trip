@@ -1,6 +1,6 @@
 // One line for each place, shown the first time you reach it
 export const STORY = {
-  'Chakri Road': 'Chai ho gayi, bags bandh gaye. Ammi ke do phone aa chuke hain. Pehle Saddar chalte hain.',
+  Pindi: 'Chai ho gayi, bags bandh gaye. Ammi ke do phone aa chuke hain. Pehle Saddar chalte hain.',
   'Qasim Base': 'Upar helicopter, neeche hum. Dhamial Road ke mor sambhal ke, gaddhe hi gaddhe hain.',
   Saddar: 'Pindi ka dil. Yahan se GT Road, phir Taxila.',
   Tarnol: 'GT Road khul gayi. Truck hi truck, aur sarak ab achi hai.',

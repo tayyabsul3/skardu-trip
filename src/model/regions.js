@@ -4,7 +4,7 @@ import { WIDE, lerp, rng, smooth } from './world.js';
 
 /** Street style of every town, and how closely the buildings stand (0-1). */
 const TOWNS = {
-  'Chakri Road': ['society', 0.95],
+  Pindi: ['society', 0.95],
   'Qasim Base': ['cantt', 1],
   Saddar: ['city', 1],
   Tarnol: ['bazaar', 0.85],
@@ -107,7 +107,7 @@ const BOARD_SETS = {
 
 /** What the photos of one real town show: its own mix of buildings, on top of its style. */
 const LOCAL = {
-  'Chakri Road': {
+  Pindi: {
     front: {
       bandPlaza: 3,
       finPlaza: 1.6,

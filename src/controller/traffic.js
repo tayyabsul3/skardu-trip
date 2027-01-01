@@ -11,6 +11,7 @@ const DESPAWN = 620; // vehicles further away than this are recycled
 const SPAWN_NEAR = 330;
 const SPAWN_FAR = 600;
 const FOLLOW_GAP = 22;
+const PASS_LEAD = 0.2; // seconds before a vehicle is beside you that its rush of air begins
 const STOPS_BEFORE = 22; // metres between a landslide and the first vehicle that waits
 const FAST = 13; // cars quicker than this like the inner lane
 const LANE_CHANGE = 2.4; // sideways units per second
@@ -278,7 +279,9 @@ export class Traffic {
       vehicle.honked = true;
       return { honk: true, vehicle };
     }
-    if (distance < 5 && !vehicle.passed) {
+    // just before you are side by side. Any earlier and you may still be swerving out from behind it
+    const closing = Math.abs(player.v - vehicle.speed * vehicle.dir);
+    if (distance < clamp(closing * PASS_LEAD, 1.5, 5) && !vehicle.passed) {
       vehicle.passed = true;
       return { whoosh: true, vehicle, gap: sideways - reach };
     }

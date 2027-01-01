@@ -146,7 +146,7 @@ function withoutDetours(line) {
 }
 
 const TOWNS = [
-  ['Chakri Road', 72.985, 33.5385, 1],
+  ['Pindi', 72.985, 33.5385, 1],
   ['Qasim Base', 73.0318, 33.5695, 1],
   ['Saddar', 73.0469, 33.5916, 1],
   ['Tarnol', 72.9069, 33.6538, 1],

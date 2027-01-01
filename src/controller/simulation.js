@@ -27,7 +27,7 @@ import { CRASH_SPEED, startCrash, updateCrash } from './crash.js';
 
 const AUTOSAVE_SECONDS = 12;
 /** Share of the bottle: used and refilled per second, won by an overtake, needed to light it again. */
-const HEARD_PASSING = 3.2; // sideways room within which a vehicle is heard rushing past
+const HEARD_PASSING = 0.9; // metres of room between you: only a really close pass is heard. The next lane is about 2 away
 const TOO_CLOSE = 0.75; // sideways room, in metres or so, that makes a driver angry
 const NITRO = { use: 0.24, refill: 0.045, overtake: 0.12, least: 0.12 };
 const GEAR_REFUSED = {
