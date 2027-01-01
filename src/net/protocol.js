@@ -3,7 +3,9 @@ export const ROOM_PATH = '/rooms';
 export const MAX_RIDERS = 8;
 export const MAX_VOICE = 700; // bytes in one packet of speech
 /** What riders do to each other. The rider who is hit answers with 'felt', 'fell' or 'safe'. */
-export const HITS = ['kick', 'stick', 'felt', 'fell', 'safe', 'rope', 'cut']; // the last two: the tow rope
+export const HITS = ['kick', 'stick', 'ram', 'felt', 'fell', 'safe', 'rope', 'cut']; // the last two: the tow rope
+/** How hard a bike was rammed, in metres per second. 0 for everything else. */
+export const cleanForce = (force) => (Number.isFinite(force) ? Math.min(Math.max(force, 0), 60) : 0);
 export const STATUS = { ride: 0, stop: 1, menu: 2, away: 3, sleep: 4 };
 const BIKE_KINDS = ['cg125', 'cd70', 'gs150'];
 const WEATHER = ['clear', 'fair', 'overcast', 'rain', 'storm', 'mist', 'snow', 'dust'];
@@ -97,6 +99,17 @@ export function cleanWorld(world) {
   const whole = [day, turn, mornings, station, tuned].every((n) => Number.isInteger(n) && n >= 0 && n < 1e6);
   if (!whole || !Number.isFinite(hour) || hour < 0 || hour >= 24 || !WEATHER.includes(weather)) return null;
   return { hour, day, turn, weather, mornings, station, tuned };
+}
+
+const RACE_STEPS = ['call', 'join', 'no', 'cancel', 'go', 'done'];
+/** One step of a race, see src/controller/race.js. from, to: numbers of checkpoints. */
+export function cleanRace(race) {
+  const { id, from = 0, to = 0, at = 0, time = 0, order = [] } = race || {};
+  const whole = (n, most) => Number.isInteger(n) && n >= 0 && n < most;
+  if (!RACE_STEPS.includes(race?.do) || !whole(id, 1e9) || !whole(from, 100) || !whole(to, 100)) return null;
+  if (!Number.isFinite(at) || !(time >= 0 && time < 36000)) return null;
+  if (!Array.isArray(order) || order.length > MAX_RIDERS || !order.every((n) => whole(n, 1e9))) return null;
+  return { do: race.do, id, from, to, at, time, order };
 }
 
 /** How far a landslide has been cleared, 0 to 1. */

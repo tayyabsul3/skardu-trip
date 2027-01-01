@@ -977,6 +977,13 @@ export function makeRider({ body, steer, has, P }) {
       [4.0, 'bag'],
       [4.5, 'rest'],
     ],
+    call: [
+      [0, 'rest'],
+      [0.5, 'bag'],
+      [1.1, 'ear'],
+      [2.8, 'ear'],
+      [3.1, 'rest'],
+    ],
     wave: [[0, 'wave']],
     flag: [[0, 'flag']],
     peace: [[0, 'wave']],
@@ -1028,6 +1035,12 @@ export function makeRider({ body, steer, has, P }) {
   stick.castShadow = true;
   stick.visible = false;
   rider.add(stick);
+  const phone = new THREE.Mesh(
+    new THREE.BoxGeometry(0.022, 0.16, 0.075),
+    new THREE.MeshStandardMaterial({ color: '#15181c', roughness: 0.35 }),
+  );
+  phone.visible = false;
+  rider.add(phone);
   const held = { on: false, tilt: 0, turn: new THREE.Matrix4(), up: vec(), wrist: vec(), lips: vec() };
 
   /** Work out how the cup leans and where the wrist has to be for its rim to meet the lips. */
@@ -1063,6 +1076,7 @@ export function makeRider({ body, steer, has, P }) {
     if (name === 'bag') return vec(-0.33, 0.86, 0.3);
     if (name === 'chest') return firstPerson ? vec(-0.2, 1.36, -0.02) : vec(-0.2, 1.24, -0.12);
     if (name === 'wave') return vec(-0.42 + Math.sin(time * 9) * 0.06, 1.66, -0.12);
+    if (name === 'ear') return vec(-0.2, 1.62, 0.16);
     if (name === 'flag') return vec(-0.3 + Math.sin(time * 7) * 0.22, 1.86, 0.0);
     if (name === 'mouth') return held.wrist.clone();
     return rest;
@@ -1294,6 +1308,8 @@ export function makeRider({ body, steer, has, P }) {
       // a thumb press for the horn and the light switch
       const pressing = gesture?.name === 'horn' || gesture?.name === 'lights';
       grips[0].children.forEach((part) => (part.rotation.x = pressing ? 0.12 : 0));
+      phone.visible = gesture?.name === 'call' && gesture.time > 0.55 && gesture.time < 2.95;
+      if (phone.visible) phone.position.copy(leftHand).add(vec(0.03, 0.05, -0.02));
       holdProps(leftHand, gesture);
     },
   };

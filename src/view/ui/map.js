@@ -16,6 +16,8 @@ export class TripMap {
     /** Other riders to mark, set by the game: () => [{ name, color, x, z }] */
     this.friends = () => [];
     this.speed = () => 0;
+    /** Calling a race, set by the game, see controller/race.js. */
+    this.races = null;
     this.streets = [];
     this.loadStreets();
     const { W, H, lat1, lon0, cx, cy, cell } = world.w;
@@ -272,7 +274,9 @@ export class TripMap {
         ([name, stop, { color }]) =>
           `<div><i style="background:${color}"></i>${name === 'Town' ? stop.name : name}<b>${Math.max(1, Math.round(stop.km - ride.p.km))} km</b></div>`,
       )
-      .join('')}</div><h3>Checkpoints</h3><div class="cps">${route.towns
+      .join(
+        '',
+      )}</div><h3>Race</h3><div class="racing"></div><h3>Checkpoints</h3><div class="cps">${route.towns
       .map((t) => {
         const reached = checkpoints.find((point) => point.place === t.n);
         const i = checkpoints.indexOf(reached);
@@ -280,6 +284,10 @@ export class TripMap {
       })
       .join('')}</div><button class="big">Close map</button></aside>`;
     element.hidden = false;
+    const racing = element.querySelector('.racing');
+    const showRaces = () => (racing.innerHTML = this.races?.html() ?? '');
+    this.races?.reset();
+    showRaces();
     const canvas = element.querySelector('canvas');
     const ctx = canvas.getContext('2d');
     const dpr = Math.min(devicePixelRatio, 2);
@@ -316,6 +324,12 @@ export class TripMap {
       this.route(ctx, 0, world.n, step, 8 * pixel, '#14211f');
       this.route(ctx, 0, world.n, step, 5 * pixel, '#fbf5e6');
       this.route(ctx, 0, ride.p.i + 1, step, 5 * pixel, '#e2703f');
+      const stretch = this.races?.stretch();
+      if (stretch) {
+        const [from, to] = stretch.map((s) => s / world.step);
+        this.route(ctx, from, to + step, step, 11 * pixel, '#14211f');
+        this.route(ctx, from, to + step, step, 7 * pixel, '#ffd23f');
+      }
       ctx.setTransform(1, 0, 0, 1, 0, 0);
       const toScreen = (x, z) => [(x - view.x) * view.k + width / 2, (z - view.z) * view.k + height / 2];
       if (view.k > 0.045 * dpr)
@@ -341,6 +355,7 @@ export class TripMap {
       this.hit = [];
       for (const t of route.towns) {
         const [x, y] = toScreen(route.x[t.i], route.z[t.i]);
+        this.hit.push([x / dpr, y / dpr]);
         const reached = checkpoints.find((point) => point.place === t.n);
         ctx.fillStyle = reached ? '#dca437' : '#fbf5e6';
         ctx.strokeStyle = '#14211f';
@@ -375,13 +390,34 @@ export class TripMap {
       this.arrow(ctx, x, y, Math.atan2(ride.p.tz, ride.p.tx) + Math.PI / 2, 11 * dpr);
     };
     let drag = false;
+    let dragged = 0;
     canvas.onpointerdown = (event) => {
       drag = true;
+      dragged = 0;
       canvas.setPointerCapture(event.pointerId);
     };
-    canvas.onpointerup = () => (drag = false);
+    canvas.onpointerup = (event) => {
+      drag = false;
+      if (dragged > 6) return;
+      // a click on a checkpoint sets the race
+      const bounds = canvas.getBoundingClientRect();
+      const away = this.hit.map(([x, y]) =>
+        Math.hypot(x - event.clientX + bounds.left, y - event.clientY + bounds.top),
+      );
+      const nearest = away.indexOf(Math.min(...away));
+      if (away[nearest] > 22 || !this.races?.pick(nearest)) return;
+      showRaces();
+      draw();
+    };
+    element.onchange = ({ target }) => {
+      if (!target.dataset.raceSet) return;
+      this.races.set(target.dataset.raceSet, +target.value);
+      showRaces();
+      draw();
+    };
     canvas.onpointermove = (event) => {
       if (!drag) return;
+      dragged += Math.abs(event.movementX) + Math.abs(event.movementY);
       view.x -= (event.movementX * dpr) / view.k;
       view.z -= (event.movementY * dpr) / view.k;
       draw();
@@ -409,6 +445,7 @@ export class TripMap {
         else view.k *= +zoom;
         return draw();
       }
+      if (button.dataset.raceMap) return this.races.act(button.dataset.raceMap);
       if (button.dataset.c) return saves.load(checkpoints[+button.dataset.c]);
       close();
     };

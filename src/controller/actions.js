@@ -16,6 +16,7 @@ import { nextStation } from './radio.js';
 import { toggleRope } from './rope.js';
 import { toggleMic } from './voice.js';
 import { playAction } from './gestures.js';
+import { firstHelp } from './breakdown.js';
 import { getUnstuck } from './crash.js';
 
 function setGears(mode) {
@@ -97,6 +98,7 @@ const RIDING = {
   camDown: () => moveCamera(-1),
   /** One key for whatever makes sense here. The prompt on screen says what it will do. */
   use() {
+    if (firstHelp()) return;
     if (game.trip.v < 1 && slideHere()) return; // held down: you are moving rocks, see landslides.js
     if (game.stuck > 1) getUnstuck();
     else if (game.stopState === 'here') openStop(game.near);
@@ -135,7 +137,7 @@ export function act(action) {
     return;
   }
   ALWAYS[action]?.();
-  if (game.mode !== 'ride') return;
+  if (game.mode !== 'ride' || game.breakdown) return;
   if (!game.crash) RIDING[action]?.();
   else if (action === 'use') getUnstuck();
 }

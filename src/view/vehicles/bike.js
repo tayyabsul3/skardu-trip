@@ -305,6 +305,8 @@ export function makeBike(kind, tint, packed) {
     body,
     tank,
     hideHead: riderModel.hide,
+    /** The rider is somewhere else for a moment, see controller/breakdown.js. */
+    showRider: (shown) => (rider.visible = shown),
     teaSpot: riderModel.teaSpot,
     dashboard,
     /** Show the view behind in the mirrors, or plain chrome when texture is null. */

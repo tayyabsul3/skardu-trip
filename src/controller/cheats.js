@@ -4,6 +4,7 @@ import { CHEATS, codeReader } from '../model/cheats.js';
 import { game, now } from '../model/state.js';
 import { applySettings, post, sound } from '../view/stage.js';
 import { isLoading, toast } from '../view/ui/hud.js';
+import { isRacing } from './race.js';
 import { fadeThrough, skipTo } from './time.js';
 
 const read = codeReader();
@@ -31,6 +32,7 @@ function toNextTown() {
 export function cheat(code) {
   const { text, name, flag, hour, weather, alone } = CHEATS[code];
   if (alone && game.room) return toast('Ye cheat doston ke saath nahi chalta.', 2500);
+  if (isRacing()) return toast('Race mein cheat nahi!', 2500);
   let isOn = true;
   if (flag) {
     const [field, value] = flag;

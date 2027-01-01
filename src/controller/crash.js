@@ -18,7 +18,7 @@ export const CRASH_SPEED = { wall: 12, vehicle: 23, obstacle: 23 };
 const LIE_STILL = 3.4; // seconds until the rider is standing again
 const SHOUT_AFTER = 1.1; // seconds until the driver you hit finds words
 /** Share of your speed the bike keeps sliding with. */
-const SLIDES = { vehicle: 0.45, wall: 0.6, fight: 0.65 };
+const SLIDES = { vehicle: 0.45, wall: 0.6, fight: 0.65, slide: 0.85 };
 const SOFT = ['tree', 'animal', 'stall'];
 const MESSAGES = {
   wall: 'Deewar apni jagah pe thi, jani. Aap nahi the.',
@@ -27,6 +27,7 @@ const MESSAGES = {
   rock: 'Pathar ne panga jeet liya.',
   pole: 'WAPDA ka khamba tha, yaar!',
   stall: 'Rehri wale chacha ka hisaab baaqi hai.',
+  slide: 'Mor pe raftaar zyada thi, tyre nikal gaya. Aahista, jani.',
   fight: 'Utho jani, badla lena hai!',
   animal: 'Bakri ne bhi side nahi di.',
 };
@@ -49,8 +50,8 @@ export function startCrash(kind, side = Math.random() < 0.5 ? -1 : 1) {
     recovering: false,
   };
   game.gesture = null;
-  const soft = SOFT.includes(kind);
-  feelHit(1, side, { noise: null, sparks: !soft });
+  const soft = SOFT.includes(kind) || kind === 'slide';
+  feelHit(kind === 'slide' ? 0.6 : 1, side, { noise: null, sparks: !soft || kind === 'slide' });
   sound.crash(kind === 'vehicle' ? kind : soft ? 'soft' : 'hard', clamp(trip.v / 20, 0.55, 1));
 }
 

@@ -39,16 +39,24 @@ export function standingPerson(kit, look) {
 }
 
 /** Someone in shalwar kameez, sitting with the hips at (x, y, z). */
-export function seatedPerson(kit, R, x, y, z, { hands, feet, helmet, shawl, scarf, bags, lean = 0.12 }) {
+export function seatedPerson(
+  kit,
+  R,
+  x,
+  y,
+  z,
+  { hands, feet, helmet, shawl, scarf, bags, lean = 0.12, tone },
+) {
   kit = kit.people || kit;
   const cloth = shawl || pick(R, KAMEEZ);
-  const skin = pick(R, SKIN);
+  const skin = tone || pick(R, SKIN);
   const chest = [x, y + 0.42, z - lean];
   bar(kit, [x, y - 0.06, z], chest, 0.17, 0.175, cloth, 0, 14);
   kit.sph(0.215, cloth, IDENTITY, chest[0], chest[1] - 0.02, chest[2], 0.62, 0.84);
   bar(kit, [x, y + 0.46, z - lean], [x, y + 0.6, z - lean * 1.2], 0.055, 0.05, skin);
   const head = [x, y + 0.7, z - lean * 1.35];
   const look = { cloth, skin, helmet, shawl, bags, scarf: scarf && !helmet && pick(R, SCARF) };
+  if (typeof scarf === 'string') look.scarf = scarf;
   drawHead(kit, head, look);
   kit.looks?.push(look);
 

@@ -72,6 +72,7 @@ const SERVICES = {
     hours: 0.2,
     after(trip) {
       trip.care = 220;
+      trip.flat = false;
       return 'Hawa poori, chain saaf. 220 km tak puncture kam honge.';
     },
   },

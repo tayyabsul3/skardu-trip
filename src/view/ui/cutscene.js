@@ -3,7 +3,8 @@
 import { rng } from '../../model/world.js';
 
 const SHOT_TIME = 5200; // milliseconds
-const CUT_TIME = 900;
+const CUT_TIME = 1200;
+const PREPARE_AFTER = 900; // the next shot is drawn early and out of sight, so the cut itself costs nothing
 const LAST_SHOT = 'skardu-cutscene';
 const WIDE = 1600; // one tile of scenery; each strip shows two and slides by one
 
@@ -175,11 +176,48 @@ const RIDER = `
   <circle cx="152" cy="20" r="24" fill="#f1eee4"/><path d="M158 8c14 2 20 10 18 24l-20-4c-4-8-4-14 2-20z" fill="#12181c"/><path d="M140-1c-10 10-12 30-4 40" fill="none" stroke="#b3121b" stroke-width="5"/>`;
 const FLAG = `<path d="M0 0h62v40H0z" fill="#01411c"/><path d="M46 0h16v40H46z" fill="#fff"/><circle cx="23" cy="20" r="11" fill="#fff"/><circle cx="19" cy="17" r="10" fill="#01411c"/>`;
 
+/** Dark shapes close to the camera rush past in front of everything: they give the picture its depth. */
+function nearby(seed, height, color, kind) {
+  const R = rng(seed);
+  let out = '';
+  for (let x = 120; x < WIDE - 160; x += 420 + R() * 380) {
+    if (kind === 'posts') {
+      out += `<rect x="${x | 0}" y="${(height * 0.38) | 0}" width="34" height="${height}" rx="6" fill="${color}"/>`;
+      out += `<rect x="${x | 0}" y="${(height * 0.5) | 0}" width="34" height="26" fill="#a5422c"/>`;
+      continue;
+    }
+    for (let i = 0; i < 9; i++) {
+      const lean = (i - 4) * 16 + (R() - 0.5) * 16;
+      const tall = height * (0.5 + R() * 0.45) * (1 - Math.abs(i - 4) * 0.1);
+      out += `<path fill="${color}" d="M${(x - 9 + i * 7) | 0} ${height}Q${(x + lean * 0.4) | 0} ${(height - tall * 0.6) | 0} ${(x + lean * 1.7) | 0} ${(height - tall) | 0}Q${(x + lean * 0.6 + 12) | 0} ${(height - tall * 0.5) | 0} ${(x + 9 + i * 7) | 0} ${height}z"/>`;
+    }
+  }
+  return out;
+}
+
+/** A hanging bridge with flags on its ropes. */
+function bridge(height, color) {
+  const [a, b] = [500, 1180];
+  let out = rect(a - 14, 0, 14, height, color) + rect(b, 0, 14, height, color);
+  out += `<path d="M0 ${height * 0.4}L${a} 6Q${(a + b) / 2} ${height * 0.9} ${b} 6L${WIDE} ${height * 0.4}" fill="none" stroke="${color}" stroke-width="6"/>`;
+  out += rect(0, height * 0.72, WIDE, 9, color);
+  for (let x = a + 34; x < b; x += 34) {
+    const t = (x - a) / (b - a);
+    const y = 6 + 4 * t * (1 - t) * height * 0.45;
+    out += rect(x, y, 3, height * 0.72 - y, color);
+  }
+  return out;
+}
+
 /** style: where it stands, and how large. */
-const bike = (style, riding = true) => `<div class="bike ${riding ? 'rides' : ''}" style="${style}">
+const bike = (
+  style,
+  riding = true,
+  lit = false,
+) => `<div class="bike ${riding ? 'rides' : ''}" style="${style}"><div class="body">
   ${svg(62, 40, FLAG, 'flag')}${svg(100, 100, WHEEL, 'wheel back')}${svg(100, 100, WHEEL, 'wheel front')}
   ${svg(320, 240, `<g transform="translate(0 26)">${MACHINE}${riding ? RIDER : ''}</g>`, 'machine')}
-  ${riding ? '<i class="puff"></i><i class="puff"></i><i class="puff"></i>' : ''}</div>`;
+  ${lit ? '<i class="beam"></i>' : ''}${riding ? '<i class="puff"></i><i class="puff"></i><i class="puff"></i>' : ''}</div></div>`;
 
 const DIAMONDS = Array.from(
   { length: 7 },
@@ -224,7 +262,8 @@ const SHOTS = [
       strip(300, city(8, 300, '#20282e', '#ffd27a'), 26, 21, 30) +
       strip(300, poles(300, '#11181b'), 9, 20, 42) +
       strip(200, road('#2b3033', '#d9cfb4', ['#e0b23c', '#15191b']), 3.2, 0, 22) +
-      bike('left:34%;bottom:9%'),
+      bike('left:34%;bottom:9%', true, true) +
+      strip(240, nearby(12, 240, '#0b1113', 'posts'), 2.3, -4, 24),
   },
   {
     title: 'GT Road',
@@ -243,7 +282,30 @@ const SHOTS = [
       strip(260, trees(9, 260, '#4d7034', '#385626'), 9, 20, 25) +
       strip(200, road('#4a4d4c', '#f4ecd6', ['#e0b23c', '#1b1f20']), 2.4, 0, 22) +
       truck('right:0;bottom:13%') +
-      bike('left:22%;bottom:6%'),
+      bike('left:22%;bottom:6%') +
+      strip(240, nearby(17, 240, '#1d3016'), 1.7, -5, 24),
+  },
+  {
+    title: 'Besham',
+    line: 'Barish aur Sindhu ka shor. Mor pe aahista.',
+    draw: () =>
+      sky('#1c2b33', '#4a6068 58%', '#7f9290 82%') +
+      '<i class="flash"></i>' +
+      strip(
+        400,
+        peaks(52, 400, { count: 5, low: 0.55, high: 0.98, lit: '#4f6670', dark: '#3b505a' }),
+        90,
+        20,
+        60,
+      ) +
+      '<i class="haze"></i>' +
+      strip(300, bridge(300, '#1c282d'), 30, 21, 22) +
+      strip(260, trees(23, 260, '#24453b', '#18332b', true), 10, 19, 24) +
+      strip(200, road('#262d31', '#aeb8b6', ['#dfe3e0', '#a5372c']), 2.8, 0, 22) +
+      '<i class="wetRoad"></i>' +
+      bike('left:33%;bottom:8%', true, true) +
+      strip(240, nearby(31, 240, '#0b1315', 'posts'), 2, -4, 24) +
+      '<i class="rain"></i><i class="rain far"></i>',
   },
   {
     title: 'Babusar Top',
@@ -268,6 +330,7 @@ const SHOTS = [
       strip(260, trees(14, 260, '#2f5548', '#213f36', true), 11, 19, 22) +
       strip(200, road('#3b4146', '#dfe3e0', ['#eef2f2', '#c5372c']), 3.4, 0, 22) +
       bike('left:36%;bottom:17%') +
+      strip(240, nearby(28, 240, '#dfe7ea'), 2.5, -3, 20) +
       specks(6, 46, 'snow'),
   },
   {
@@ -298,42 +361,82 @@ const SHOTS = [
 ];
 
 // ---------- playing them
+const TIPS = [
+  'Geeli sarak pe brake mor se pehle lagao, mor mein nahi.',
+  'Tyre phisle to handle dheela karo. Dobara pakar lega.',
+  'Puncture ho jaye to ruk jao: kit, ustad ya tow truck.',
+  'Overtake saaf ho to nitro bharta hai.',
+  'Aage landslide ka board dikhe to raftaar kam karo.',
+  'Z dabaye rakho: chai, radio, camera, sab aik jagah.',
+  'Workshop se guzro to hawa aur chain zaroor check karwao.',
+];
 let screen = null;
 let number = -1;
 let started = 0;
+let next = null; // the coming shot, already drawn
+
+/** Each letter rises on its own, one after the other. */
+const letters = (text) =>
+  [...text].map((letter, i) => `<i style="--i:${i}">${letter === ' ' ? '&nbsp;' : letter}</i>`).join('');
+
+function prepare() {
+  const coming = (number + 1) % SHOTS.length;
+  const { title, line, draw, tilt } = SHOTS[coming];
+  next = document.createElement('div');
+  next.className = 'shot waiting';
+  next.innerHTML = `<div class="film"><div class="${tilt ? 'tilt' : ''}">${draw()}</div><i class="lens"></i></div><div class="caption"><b aria-label="${title}">${letters(title)}</b><span>${line}</span></div>`;
+  screen.prepend(next);
+}
 
 function nextShot() {
+  if (!next?.isConnected) prepare();
+  const before = [...screen.querySelectorAll('.shot:not(.waiting)')];
   number = (number + 1) % SHOTS.length;
   sessionStorage.setItem(LAST_SHOT, number);
   started = performance.now();
-  const { title, line, draw, tilt } = SHOTS[number];
-  const shot = document.createElement('div');
-  shot.className = 'shot';
-  shot.innerHTML = `<div class="film"><div class="${tilt ? 'tilt' : ''}">${draw()}</div></div><div class="caption"><b>${title}</b><span>${line}</span></div>`;
-  const before = [...screen.querySelectorAll('.shot')];
-  screen.prepend(shot);
+  next.classList.remove('waiting');
+  next = null;
   // the new shot lies under the old one, which fades away
   for (const old of before) old.classList.add('over');
   setTimeout(() => before.forEach((old) => old.remove()), CUT_TIME);
+  const tip = screen.querySelector('.tip');
+  tip.textContent = TIPS[Math.floor(Math.random() * TIPS.length)];
+  tip.replaceWith(tip); // starts its animation again
 }
 
 /** Call it often while loading: it cuts to the next shot when it is time. */
 export function playCutscene() {
   screen ||= document.querySelector('#load');
-  if (!screen.querySelector('.shot')) {
+  const age = performance.now() - started;
+  if (!screen.querySelector('.shot:not(.waiting)')) {
     number = Number(sessionStorage.getItem(LAST_SHOT) ?? -1); // another shot than last time
+    next?.remove();
+    next = null;
     nextShot();
-  } else if (performance.now() - started > SHOT_TIME) nextShot();
+  } else if (age > SHOT_TIME) nextShot();
+  else if (!next && age > PREPARE_AFTER) prepare();
 }
 
 /** Loading is over: fade out, then give the memory back. */
 export function endCutscene() {
   const load = document.querySelector('#load');
   load.classList.add('off');
-  setTimeout(
-    () => load.classList.contains('off') && load.querySelectorAll('.shot').forEach((shot) => shot.remove()),
-    1100,
-  );
+  setTimeout(() => {
+    if (!load.classList.contains('off')) return;
+    load.querySelectorAll('.shot').forEach((shot) => shot.remove());
+    next = null;
+  }, 1300);
 }
+
+/** The road from Pindi to Skardu as a line of mountains that fills up. */
+const RANGE =
+  'M0 46 20 43 38 45 60 38 78 41 100 33 118 36 140 27 158 30 176 20 190 24 206 7 216 15 228 11 240 29 256 26 270 33 284 29 300 35 300 50 0 50z';
+const route = document.querySelector('#load .route');
+route.innerHTML = ['', 'done']
+  .map(
+    (name) =>
+      `<span class="${name}"><svg viewBox="0 0 300 50" preserveAspectRatio="none" aria-hidden="true"><path d="${RANGE}"/></svg></span>`,
+  )
+  .join('');
 
 playCutscene(); // at once, before the game itself has started

@@ -51,6 +51,7 @@ export class Sound {
     this.rain = this.makeLoop(this.noiseBuffer, 'bandpass', 1900, 0.4);
     this.river = this.makeLoop(this.noiseBuffer, 'lowpass', 620);
     this.gravel = this.makeLoop(this.makeBuffer(3, stones), 'lowpass', 900);
+    this.skid = this.makeLoop(this.noiseBuffer, 'bandpass', 900, 7);
     this.nitro = this.makeNitro();
     this.impacts = {};
     this.music = new Music(ctx, this.musicBus);
@@ -104,9 +105,22 @@ export class Sound {
 
   /**
    * Called every frame with what the bike and the weather are doing.
-   * engine: running or not. throttle, wind, rain, river, gravel, daylight: 0 to 1.
+   * engine: running or not. throttle, wind, rain, river, gravel, skid, daylight: 0 to 1.
    */
-  update({ engine, throttle, rpm, speed, wind, rain, river, gravel, closeUp, nitro = false, daylight = 0 }) {
+  update({
+    engine,
+    throttle,
+    rpm,
+    speed,
+    wind,
+    rain,
+    river,
+    gravel,
+    skid = 0,
+    closeUp,
+    nitro = false,
+    daylight = 0,
+  }) {
     if (!this.playing) return;
     const { volume } = this;
     const now = this.context.currentTime;
@@ -129,6 +143,9 @@ export class Sound {
     glide(this.river.gain.gain, river * 0.3 * volume.nature, 1);
     glide(this.gravel.gain.gain, gravel * smooth(0.02, 0.45, rush) * 0.5, 0.2);
     glide(this.gravel.source.playbackRate, 0.6 + rush * 0.9, 0.3);
+    // rubber that lets go: a hoarse note that wavers and climbs as the slide grows
+    glide(this.skid.gain.gain, skid * 1.5, 0.05);
+    glide(this.skid.filter.frequency, 760 + skid * 420 + Math.sin(now * 23) * 60, 0.05);
     this.singBirds(now, daylight * (1 - rain) * (1 - rush), volume.nature);
   }
 
@@ -309,6 +326,37 @@ export class Sound {
   /** A stone or rut under the wheel. */
   knock(strength) {
     this.tone(0, 0.13, 95, 44, 0.3 * strength, 0.006);
+  }
+  /** A tyre that bursts, then the air that leaves it. */
+  bang() {
+    this.tone(0, 0.18, 130, 40, 0.8, 0.003);
+    this.puff(0, 0.14, 2200, 300, 1.1);
+    this.puff(0.1, 1.3, 2600, 900, 0.3, 'bandpass');
+  }
+  phone() {
+    for (const at of [0.9, 1.9])
+      for (const pitch of [425, 440]) this.tone(at, 0.55, pitch, pitch, 0.035, 0.03, this.alerts);
+  }
+  /** A ratchet and a few knocks on the rim. */
+  spanner() {
+    for (let i = 0; i < 9; i++) this.puff(0.3 + i * 0.085, 0.04, 3200, 2200, 0.16, 'bandpass');
+    for (const at of [1.7, 2.15, 2.6, 3.7]) {
+      this.tone(at, 0.22, 1150, 1080, 0.05, 0.002);
+      this.tone(at, 0.12, 210, 120, 0.25, 0.003);
+    }
+  }
+  pump() {
+    for (let i = 0; i < 3; i++) {
+      this.puff(0.1 + i * 1.2, 0.5, 700, 1900, 0.3, 'bandpass');
+      this.puff(0.7 + i * 1.2, 0.35, 1100, 500, 0.14, 'bandpass');
+    }
+  }
+  airBrake() {
+    this.puff(0, 0.55, 3000, 1100, 0.45, 'bandpass');
+  }
+  winch() {
+    this.puff(0.2, 1, 380, 300, 0.35);
+    for (let i = 0; i < 26; i++) this.tone(1.5 + i * 0.15, 0.07, 190, 170, 0.1, 0.004);
   }
   thunder(delay) {
     this.puff(delay, 5.5, 240, 45, 1.1);

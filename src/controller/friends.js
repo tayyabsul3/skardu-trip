@@ -14,6 +14,7 @@ import { GESTURES } from './gestures.js';
 import { bikeOnGround } from './offroad.js';
 import { receiveTraffic, receiveWorld } from './together.js';
 import { cancelSleep } from './stops.js';
+import { hearRace, leftRace } from './race.js';
 import { hearFight } from './fight.js';
 import { forgetVoice, hearFriend, isTalking, leaveVoice, placeVoice } from './voice.js';
 import { hearRope, isRope } from './rope.js';
@@ -58,10 +59,13 @@ export async function joinRoom(plan, create) {
       },
       left(rider) {
         forgetVoice(rider);
+        leftRace(rider);
         toast(`${rider.name} room se nikal gaye.`, 3000);
       },
       voice: hearFriend,
-      hit: (rider, kind, side) => (isRope(kind) ? hearRope(rider, kind) : hearFight(rider, kind, side)),
+      hit: (rider, kind, side, force) =>
+        isRope(kind) ? hearRope(rider, kind) : hearFight(rider, kind, side, force),
+      race: hearRace,
       slide: hearSlide,
       lost: () => toast('Room se raabta toot gaya. Dobara koshish ho rahi hai.', 3000),
       back() {
@@ -147,7 +151,7 @@ let sinceSent = 0;
 
 function statusNow(atStop, inMenu) {
   if (game.sleeping) return STATUS.sleep;
-  if (atStop) return STATUS.stop;
+  if (atStop || game.breakdown) return STATUS.stop;
   return inMenu ? STATUS.menu : STATUS.ride;
 }
 

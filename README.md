@@ -6,7 +6,7 @@ A motorbike game that runs in the browser. You ride the real road from Rawalpind
 
 Run `npm install`, then `npm run dev` and open http://localhost:5247.
 
-**Keys:** W/S or arrows ride, A/D steer, Shift nitro, Space rear brake, H horn, T microphone (with friends), Y tow rope (with friends), N radio station, hold Z quick wheel (point with the mouse, let go), I and O gears, Q automatic or manual gears, F kick and G stick (with friends), E stop (ride up and brake first), get up or back to the road, R chai or a snack, hold S when stopped to push the bike back, V next camera, M map, Esc menu. Also: + and - camera height, B look back, P photo, C camp, Enter full screen, / key list. Every key can be changed in Settings. Gamepads work too.
+**Keys:** W/S or arrows ride, A/D steer, Shift nitro, Space rear brake, H horn, T microphone (with friends), Y tow rope (with friends), N radio station, hold Z quick wheel (point with the mouse, let go), I and O gears, Q automatic or manual gears, F kick and G stick (friends and bikes in traffic), E stop (ride up and brake first), get up or back to the road, R chai or a snack, hold S when stopped to push the bike back, V next camera, M map, Esc menu. Also: + and - camera height, B look back, P photo, C camp, Enter full screen, / key list. Every key can be changed in Settings. Gamepads work too.
 
 - World: half of the real distance. One unit is two metres, so the whole trip takes about three hours. Saves are your friend. Elevation from AWS Terrain Tiles, roads and rivers © OpenStreetMap contributors, ODbL.
 - Each town has its own kind of buildings, see `LOCAL` in `src/model/regions.js` and `src/view/world/areaBuildings.js`.
@@ -14,7 +14,9 @@ Run `npm install`, then `npm run dev` and open http://localhost:5247.
 - Stop at Taxila, Besham, Lulusar, Babusar Top, Raikot Bridge, Jaglot and Kachura for a stamp. The card in Skardu shows stamps, numbers and your title.
 - Four lanes, two each way. Drive on the left. Watch for potholes until Saddar. GT Road has a concrete median.
 - Nitro refills slowly, and faster when you overtake.
-- Nothing rides by itself: you steer, change gear and park. Choose automatic or manual gears with the buttons beside the speed. You only fall when you hit something at about 60 km/h or more.
+- Nothing rides by itself: you steer, change gear and park. Choose automatic or manual gears with the buttons beside the speed. You fall when you hit something at about 60 km/h or more, when you hold a slide too long in the wet, or when someone kicks or rams you.
+- Tyres slide in hard turns above about 90 km/h, and much earlier on wet roads and snow. Ease the steering and they grip again.
+- A puncture slows you to a crawl. Stop, then choose with 1, 2 or 3: your own tool kit, a mechanic, or a tow truck to the next town. Each is a short film, any key skips it.
 - Only your keys steer. The camera follows the bike, never the road. You can ride far off the road, over humps and hollows; only water, cliffs and solid things stop you. Drivers shout only when you ride badly.
 - Petrol, warmth, hunger and fatigue all matter. Fill up at petrol stations, eat at dhabas, sleep in towns or a tent.
 - Cheat codes: type one while you ride. They are in `src/model/cheats.js`, and the website lists them (`site/index.html`), so change both.
@@ -30,7 +32,8 @@ In the main menu choose **Ride with friends**, open a room, then press Esc and c
 - With `npm run dev` the link works only on this computer, for example in a second window.
 - Everyone shares one clock, one weather and the same traffic. Petrol, money, meters and saves stay your own.
 - Voice chat: press T (or the microphone button) to switch your microphone on or off. It starts off. Speech passes through the room server and is not kept. It needs an https link or localhost, and a current Chrome, Edge, Firefox or Safari. Headphones stop echo.
-- Fighting: ride beside a friend and press F to kick or G to swing a stick. Each hit takes balance; at zero they fall. After a fall nobody can hit you for 4 seconds. Switch it off for yourself in Settings, Gameplay.
+- Racing: open the map (M), choose start and finish, or click checkpoints, and call the race. Friends answer with 1. Everyone is taken to the start gate. Whoever came from far away goes back to their own place afterwards. Petrol used is given back, and there are no punctures or cheats.
+- Fighting: ride beside someone and press F to kick or G to swing a stick, or ride into a friend from behind. Each hit takes balance; at zero they fall. A ram about 18 km/h faster throws them at once, and above 36 km/h faster you fall instead. After a fall nobody can hit you for 4 seconds. Switch it off for yourself in Settings, Gameplay.
 - Friends hear your horn and voice, louder when they are near. Far friends sound like a phone call.
 - One radio for the room: press N and the station changes for everyone.
 - Press Y beside a friend to tie a tow rope, for example when they are stuck off the road or out of petrol.

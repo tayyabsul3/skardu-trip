@@ -51,7 +51,7 @@ The split is by job, not strict: some controllers show a message through `view/u
 
 ## Multiplayer
 
-Each player simulates their own bike and sends it many times a second. The server only passes messages on and stores nothing. Voice chat (`controller/voice.js`, `view/audio/voiceChat.js`) uses the same connection: Opus packets of 40 ms, sent only while you speak, about 9 MB an hour of speech for each listener. Fighting (`controller/fight.js`): the rider who swings sends the blow, the rider who is hit decides what it does. A room holds four riders and lives until everyone leaves.
+Each player simulates their own bike and sends it many times a second. The server only passes messages on and stores nothing. Voice chat (`controller/voice.js`, `view/audio/voiceChat.js`) uses the same connection: Opus packets of 40 ms, sent only while you speak, about 9 MB an hour of speech for each listener. Fighting (`controller/fight.js`): the rider who swings sends the blow, the rider who is hit decides what it does. Races (`controller/race.js`): one rider calls, and everyone starts by the clock of the room. A room holds eight riders and lives until everyone leaves.
 
 - Tow rope (`controller/rope.js`): the rider who is pulled moves their own bike, so nobody else can place it.
 - Radio (`controller/radio.js`): every bar of music is worked out from the server's clock, so no sound is sent.

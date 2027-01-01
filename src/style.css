@@ -586,11 +586,18 @@ body:has(#stop:not([hidden])) #sky {
   overflow: hidden;
   background: #0c1414;
   z-index: 40;
-  transition: opacity 0.8s;
+  transition: opacity 1s cubic-bezier(0.5, 0, 0.3, 1);
 }
 #load.off {
   opacity: 0;
   pointer-events: none;
+}
+/* the last shot moves closer while it gives way to the game */
+#load .film {
+  transition: transform 1.2s cubic-bezier(0.5, 0, 0.3, 1);
+}
+#load.off .film {
+  transform: scale(1.08);
 }
 #load .progress {
   position: absolute;
@@ -606,23 +613,50 @@ body:has(#stop:not([hidden])) #sky {
   margin: 0;
   font-size: 16px;
 }
-#load .track {
-  flex: 0 1 300px;
-  height: 4px;
-  border-radius: 2px;
-  background: rgba(251, 245, 230, 0.2);
+#load .tip {
+  flex: 1;
+  font-size: 14px;
+  text-align: center;
+  opacity: 0.72;
+  animation: tip 0.8s 0.3s ease-out backwards;
+}
+#load .way {
+  display: flex;
+  flex: 0 1 380px;
+  gap: 12px;
+  align-items: flex-end;
+  font-size: 13px;
+}
+#load .route {
+  position: relative;
+  flex: 1;
+  height: 40px;
   overflow: hidden;
 }
-#load .track i {
-  display: block;
+/* two copies: the bright one slides into view from the left, its picture slides back by as much and seems to stand
+   still. Only transforms, so it stays smooth while the game is busy */
+#load .route span,
+#load .route svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
   height: 100%;
-  background: var(--gold);
-  transform-origin: left;
-  transform: scaleX(calc(0.04 + var(--done, 0) * 0.96));
-  transition: transform 0.4s;
+  fill: rgba(251, 245, 230, 0.2);
+}
+#load .route .done {
+  overflow: hidden;
+  border-right: 2px solid #fff3d0;
+  transform: translateX(calc((0.03 + var(--done, 0) * 0.97 - 1) * 100%));
+  transition: transform 1.4s cubic-bezier(0.25, 0.6, 0.3, 1);
+}
+#load .route .done svg {
+  fill: var(--gold);
+  transform: translateX(calc((1 - 0.03 - var(--done, 0) * 0.97) * 100%));
+  transition: inherit;
 }
 #load.failed .shot,
-#load.failed .track {
+#load.failed .tip,
+#load.failed .way {
   display: none;
 }
 #load.failed .progress {
@@ -638,12 +672,24 @@ body:has(#stop:not([hidden])) #sky {
 }
 .shot.over {
   z-index: 1;
-  animation: fade-away 0.9s forwards;
+  animation: fade-away 1.2s cubic-bezier(0.45, 0, 0.55, 1) forwards;
 }
 .shot .film > div {
   position: absolute;
   inset: 0;
-  animation: drift 9s ease-out both;
+  animation: drift 12s linear both;
+}
+/* drawn early and nearly invisible, standing still until its turn comes */
+.shot.waiting {
+  opacity: 0.001;
+}
+.shot.waiting * {
+  animation-play-state: paused !important;
+}
+.shot .film > .lens {
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 55%, transparent 52%, rgba(6, 12, 14, 0.55));
 }
 .shot .film > .tilt {
   inset: -12% -6%;
@@ -690,10 +736,15 @@ body:has(#stop:not([hidden])) #sky {
   left: 5vw;
   top: calc(13vh + 4vh);
   text-shadow: 0 2px 16px rgba(10, 20, 22, 0.6);
-  animation: caption 0.9s 0.25s ease-out both;
+}
+.shot .caption i {
+  display: inline-block;
+  font-style: normal;
+  animation: letter 0.7s calc(0.25s + var(--i) * 0.035s) cubic-bezier(0.2, 0.8, 0.2, 1) both;
 }
 .shot .caption b {
   display: block;
+  overflow: hidden;
   font:
     800 clamp(38px, 6vw, 84px)/0.95 'Avenir Next Condensed',
     'Arial Narrow',
@@ -702,6 +753,8 @@ body:has(#stop:not([hidden])) #sky {
   text-transform: uppercase;
 }
 .shot .caption span {
+  display: block;
+  animation: caption 0.9s 0.7s ease-out both;
   font-size: clamp(15px, 1.5vw, 20px);
 }
 .shot .bike {
@@ -710,7 +763,14 @@ body:has(#stop:not([hidden])) #sky {
   aspect-ratio: 320 / 240;
 }
 .shot .rides {
-  animation: bob 0.42s ease-in-out infinite alternate;
+  animation: sway 2.3s ease-in-out infinite alternate;
+}
+.shot .body {
+  position: absolute;
+  inset: 0;
+}
+.shot .rides .body {
+  animation: bob 0.36s ease-in-out infinite alternate;
 }
 .shot .bike svg,
 .shot .truck svg {
@@ -809,6 +869,93 @@ body:has(#stop:not([hidden])) #sky {
   height: calc(var(--size) * 1.8);
   animation: snowfall 2.6s linear infinite;
 }
+.shot .beam {
+  position: absolute;
+  left: 79%;
+  top: 34%;
+  width: 150%;
+  height: 52%;
+  background: radial-gradient(ellipse at 0 40%, rgba(255, 232, 170, 0.6), transparent 70%);
+  clip-path: polygon(0 34%, 100% 0, 100% 100%, 0 46%);
+  animation: glow 0.9s ease-in-out infinite alternate;
+}
+.shot .haze {
+  position: absolute;
+  inset: 48% -20% 14%;
+  background: linear-gradient(transparent, rgba(178, 196, 198, 0.5) 60%, transparent);
+  animation: haze 9s ease-in-out infinite alternate;
+}
+.shot .wetRoad {
+  position: absolute;
+  inset: 78% 0 0;
+  background: linear-gradient(rgba(190, 210, 214, 0.32), transparent 70%);
+}
+.shot .flash {
+  position: absolute;
+  inset: 0 0 40%;
+  background: radial-gradient(ellipse at 70% 10%, #e8f4ff, transparent 65%);
+  animation: lightning 5s linear infinite;
+}
+.shot .rain {
+  position: absolute;
+  inset: -60% -20% -10%;
+  background: repeating-linear-gradient(101deg, transparent 0 31px, rgba(225, 238, 242, 0.34) 32px 33px);
+  -webkit-mask: repeating-linear-gradient(transparent 0 40px, #000 70px 120px, transparent 160px);
+  mask: repeating-linear-gradient(transparent 0 40px, #000 70px 120px, transparent 160px);
+  animation: rain 0.42s linear infinite;
+}
+.shot .rain.far {
+  opacity: 0.5;
+  background: repeating-linear-gradient(99deg, transparent 0 17px, rgba(225, 238, 242, 0.3) 18px 19px);
+  animation-duration: 0.62s;
+}
+@keyframes rain {
+  to {
+    transform: translate(-31px, 160px);
+  }
+}
+@keyframes haze {
+  from {
+    transform: translateX(-6%);
+  }
+  to {
+    transform: translateX(6%);
+  }
+}
+@keyframes lightning {
+  0%,
+  38%,
+  43%,
+  52%,
+  100% {
+    opacity: 0;
+  }
+  40% {
+    opacity: 0.85;
+  }
+  45% {
+    opacity: 0.6;
+  }
+}
+@keyframes letter {
+  from {
+    transform: translateY(105%);
+  }
+}
+@keyframes tip {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+@keyframes sway {
+  from {
+    transform: translateX(-3%);
+  }
+  to {
+    transform: translateX(5%);
+  }
+}
 @keyframes pass {
   to {
     transform: translateX(-50%);
@@ -847,10 +994,10 @@ body:has(#stop:not([hidden])) #sky {
 }
 @keyframes drift {
   from {
-    transform: scale(1.12);
+    transform: scale(1.14) translateX(1.5%);
   }
   to {
-    transform: scale(1);
+    transform: scale(1.03) translateX(-1%);
   }
 }
 @keyframes climb {
@@ -2146,4 +2293,220 @@ button {
 }
 button:active:not(:disabled) {
   scale: 0.96;
+}
+
+/* a flat tyre: who should help, see breakdown.js */
+#rescue {
+  position: absolute;
+  left: 50%;
+  bottom: 24%;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 10px;
+  width: min(760px, 92vw);
+  transform: translateX(-50%);
+  pointer-events: auto;
+  animation: offered 0.35s ease-out;
+}
+#rescue h2 {
+  flex-basis: 100%;
+  margin: 0 0 2px;
+  font:
+    800 34px/1 'Avenir Next Condensed',
+    'Arial Narrow',
+    Impact,
+    sans-serif;
+  text-align: center;
+  text-transform: uppercase;
+}
+#rescue button {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  column-gap: 12px;
+  align-items: center;
+  flex: 1 1 210px;
+  padding: 12px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: rgba(12, 20, 20, 0.82);
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  text-shadow: none;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    transform 0.15s;
+}
+#rescue button:hover {
+  background: var(--rust, #a8502e);
+}
+#rescue button:active {
+  transform: scale(0.96);
+}
+#rescue kbd {
+  grid-row: span 2;
+}
+#rescue b {
+  font-size: 17px;
+}
+#rescue span {
+  font-size: 14px;
+  opacity: 0.8;
+}
+@keyframes offered {
+  from {
+    opacity: 0;
+    transform: translate(-50%, 14px);
+  }
+}
+
+@media (max-width: 860px) {
+  #load .tip {
+    display: none;
+  }
+}
+
+/* a race between friends, see race.js */
+#race {
+  position: fixed;
+  z-index: 30;
+  color: var(--cream);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.6);
+}
+#race h2 {
+  margin: 0;
+  font:
+    800 34px/1 'Avenir Next Condensed',
+    'Arial Narrow',
+    Impact,
+    sans-serif;
+}
+#race p {
+  margin: 6px 0 0;
+  font-size: 15px;
+}
+#race.ask,
+#race.result {
+  left: 50%;
+  top: 92px;
+  width: min(440px, 92vw);
+  padding: 20px 24px;
+  border-radius: 14px;
+  background: rgba(12, 20, 20, 0.88);
+  text-align: center;
+  transform: translateX(-50%);
+}
+#race.ask div {
+  display: flex;
+  gap: 10px;
+  margin-top: 14px;
+}
+#race button {
+  flex: 1;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 9px;
+  background: rgba(251, 245, 230, 0.14);
+  color: inherit;
+  font: 600 16px/1.2 inherit;
+  font-family: inherit;
+  cursor: pointer;
+}
+#race button:first-child {
+  background: var(--rust);
+}
+#race button kbd {
+  margin-right: 8px;
+}
+#race.board {
+  left: 30px;
+  top: 170px;
+  pointer-events: none;
+}
+#race.board h2 {
+  font-size: 64px;
+}
+#race small {
+  font-size: 30px;
+  opacity: 0.8;
+}
+#race ol {
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#race li {
+  display: flex;
+  gap: 10px;
+  align-items: baseline;
+  min-width: 190px;
+  padding: 3px 0 3px 10px;
+  border-left: 4px solid var(--rider);
+  font-size: 15px;
+}
+#race li + li {
+  margin-top: 4px;
+}
+#race li.mine {
+  font-weight: 800;
+}
+#race li span {
+  margin-left: auto;
+  font-variant-numeric: tabular-nums;
+}
+#race.result li {
+  font-size: 18px;
+}
+#count {
+  position: fixed;
+  inset: 24% 0 auto;
+  z-index: 29;
+  color: #fff;
+  font:
+    800 clamp(90px, 20vw, 210px)/1 'Avenir Next Condensed',
+    'Arial Narrow',
+    Impact,
+    sans-serif;
+  text-align: center;
+  text-shadow: 0 6px 30px rgba(0, 0, 0, 0.5);
+  pointer-events: none;
+}
+#map .racing label {
+  display: flex;
+  gap: 12px;
+  align-items: center;
+  margin-bottom: 8px;
+  font-size: 15px;
+}
+#map .racing select {
+  flex: 1;
+  margin-left: auto;
+  max-width: 220px;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  color: inherit;
+  font: inherit;
+}
+#map .racing .big {
+  width: 100%;
+  margin-top: 10px;
+}
+@media (max-width: 860px) {
+  #race.board h2 {
+    font-size: 40px;
+  }
+  #race.board ol {
+    display: none;
+  }
+}
+
+@media (max-width: 860px) {
+  #map .zoom {
+    top: calc(55vh - 62px);
+    bottom: auto;
+  }
 }
