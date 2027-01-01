@@ -10,6 +10,7 @@ const vec = (x, y, z) => new THREE.Vector3(x, y, z);
 const FRONT_AXLE_Z = -0.68;
 const REAR_AXLE_Z = 0.63;
 const AXLE_HEIGHT = 0.32;
+const GUARD_ROOM = 0.05;
 export const M = (geometry, material, x = 0, y = 0, z = 0, turnX = 0, turnY = 0, turnZ = 0) => {
   const result = new THREE.Mesh(geometry, material);
   result.position.set(x, y, z);
@@ -1220,7 +1221,7 @@ export function buildMachine(kind, tint, name) {
   }
   // --- mudguards, grab rail, tail
   const rearGuard = guard(isCd70 ? 0.366 : 0.378, -0.95, 1.02, 0.128, guardM, 0.03);
-  rearGuard.position.set(0, AXLE_HEIGHT + 0.01, REAR_AXLE_Z);
+  rearGuard.position.set(0, AXLE_HEIGHT + GUARD_ROOM, REAR_AXLE_Z); // room for the wheel to come up
   frame.add(rearGuard);
   {
     const flap = guard(
@@ -1330,7 +1331,7 @@ export function buildMachine(kind, tint, name) {
   );
   const blink = (parent, x, y, z, facing, stalk) => {
     parent.add(
-      M(new THREE.SphereGeometry(0.024, 20, 14).scale(1, 0.92, 1.25), stalk ? clear : dark, x, y, z),
+      M(new THREE.SphereGeometry(0.024, 20, 14).scale(1, 0.92, 1.25), stalk ? blackPaint : dark, x, y, z),
       M(
         new THREE.SphereGeometry(0.0235, 20, 10, 0, 6.283, 0, 1.4).scale(1, 0.9, 1),
         amber,
@@ -1381,18 +1382,21 @@ export function buildMachine(kind, tint, name) {
   const axle = onBars(0, AXLE_HEIGHT, FRONT_AXLE_Z);
   steer.position.set(0, PIVOT_Y, PIVOT_Z);
   frontWheel.position.copy(axle);
-  steer.add(frontWheel);
+  // the lower half of the fork goes up and down with the wheel, and the mudguard is bolted to it
+  const slider = new THREE.Group();
+  slider.add(frontWheel);
+  steer.add(slider);
   const forkTop = onBars(0, 0.955, -0.325);
   const forkLine = axle.clone().sub(forkTop);
   const alongFork = (share, x) => forkTop.clone().addScaledVector(forkLine, share).setX(x);
   for (const side of [-1, 1]) {
     const x = side * 0.078;
-    steer.add(
-      tube(alongFork(0.0, x), alongFork(0.62, x), 0.0165, chrome),
+    steer.add(tube(alongFork(0.0, x), alongFork(0.62, x), 0.0165, chrome));
+    slider.add(
       tube(alongFork(0.52, x), alongFork(1.0, x), 0.0225, isGs150 ? std('#d2d5d8', 0.32, 0.6) : engineMetal),
       M(rbox(0.03, 0.055, 0.05, 0.012), engineMetal),
     );
-    steer.children.at(-1).position.copy(axle).setX(x);
+    slider.children.at(-1).position.copy(axle).setX(x);
     if (isCd70) steer.add(tube(alongFork(0.03, x), alongFork(0.36, x), 0.0265, paint));
     if (isGs150)
       for (let i = 0; i < 12; i++) {
@@ -1405,26 +1409,33 @@ export function buildMachine(kind, tint, name) {
       const forkSeal = M(new THREE.CylinderGeometry(0.0255, 0.0235, 0.03, 18), rubber);
       forkSeal.position.copy(alongFork(0.53, x));
       forkSeal.quaternion.setFromUnitVectors(vec(0, -1, 0), forkLine.clone().normalize());
-      steer.add(forkSeal, M(rbox(0.006, 0.042, 0.018, 0.003), amber));
+      slider.add(forkSeal);
+      steer.add(M(rbox(0.006, 0.042, 0.018, 0.003), amber));
       steer.children.at(-1).position.copy(alongFork(0.45, side * 0.103));
       steer.children.at(-1).rotation.x = 0.5;
     }
     steer.add(M(rbox(0.04, 0.022, 0.03, 0.008), engineMetal));
     steer.children.at(-1).position.copy(onBars(side * 0.03, 1.035, -0.37));
   }
+  for (const side of [-1, 1]) {
+    const cap = M(new THREE.CylinderGeometry(0.014, 0.016, 0.016, 6), bolt);
+    cap.position.copy(alongFork(-0.012, side * 0.078));
+    cap.quaternion.setFromUnitVectors(vec(0, -1, 0), forkLine.clone().normalize());
+    steer.add(cap);
+  }
   for (const share of [0.02, 0.27]) {
-    const yoke = M(rbox(0.205, 0.026, 0.06, 0.011), share < 0.1 ? engineMetal : dark);
+    const yoke = M(rbox(0.205, 0.026, 0.06, 0.011), dark);
     yoke.position.copy(alongFork(share, 0));
     yoke.rotation.x = 0.5;
     steer.add(yoke);
   }
   steer.add(tube(onBars(0, 0.93, -0.325), onBars(0, 0.8, -0.39), 0.026, dark));
-  const frontGuard = guard(isCd70 ? 0.342 : 0.35, -0.74, 1.72, 0.112, guardM, 0.012);
+  const frontGuard = guard(isCd70 ? 0.352 : 0.36, -0.74, 1.72, 0.112, guardM, 0.012);
   frontGuard.position.copy(axle);
-  steer.add(frontGuard);
+  slider.add(frontGuard);
   {
     const flap = guard(
-      isCd70 ? 0.36 : 0.366,
+      isCd70 ? 0.37 : 0.376,
       1.66,
       1.98,
       0.108,
@@ -1432,15 +1443,15 @@ export function buildMachine(kind, tint, name) {
       0.03,
     );
     flap.position.copy(axle);
-    steer.add(flap);
+    slider.add(flap);
   }
   const onWheel = (angle, radius, x) =>
     vec(x, axle.y + Math.cos(angle) * radius, axle.z + Math.sin(angle) * radius);
   for (const side of [-1, 1])
     for (const angle of isGs150 ? [0.35] : [-0.55, 1.25, 0.3])
-      steer.add(
+      slider.add(
         tube(
-          onWheel(angle, 0.318, side * 0.053),
+          onWheel(angle, 0.328, side * 0.053),
           onWheel(
             angle > 0.2 && angle < 0.4 ? 0.35 : angle > 1 ? 1.0 : 0.1,
             angle > 1 ? 0.07 : 0.17,
@@ -1628,8 +1639,8 @@ export function buildMachine(kind, tint, name) {
     const caliper = M(rbox(0.042, 0.095, 0.06, 0.012), dark);
     caliper.position.copy(onBars(0.062, 0.375, -0.585));
     caliper.rotation.x = 0.55;
+    slider.add(caliper);
     steer.add(
-      caliper,
       curve(
         [
           onBars(0.062, 0.42, -0.57),
@@ -1684,6 +1695,8 @@ export function buildMachine(kind, tint, name) {
     steer,
     rw: rearWheel,
     fw: frontWheel,
+    slider,
+    forkWay: forkLine.clone().divideScalar(forkLine.y),
     ax: axle,
     P: onBars,
     tank,

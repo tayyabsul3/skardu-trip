@@ -1,5 +1,6 @@
 // Title screen, pause menu, trip map and trip planner
-import { endCutscene } from '../view/ui/cutscene.js';
+import { track } from '../analytics.js';
+import { endLoading } from '../view/ui/loading.js';
 import { Menu } from '../view/ui/menu.js';
 import { planner } from '../view/ui/planner.js';
 import { saves } from '../model/save.js';
@@ -10,6 +11,7 @@ import { render } from '../view/render.js';
 import { endIntro, playIntro } from '../view/intro.js';
 import { formatDistance, isLoading, showKeyHints, showLoading, toast, whereAmI } from '../view/ui/hud.js';
 import { autosave, makeSave, takeThumbnail } from './saving.js';
+import { songsPage } from './radio.js';
 import { togglePhotoMode } from './photo.js';
 import { drawStopPanel } from './stops.js';
 import { copyInvite, leaveRoom, rejoinRoom, roomSummary } from './friends.js';
@@ -20,13 +22,16 @@ const restartClock = () => (frameClock.last = now());
 
 export function fail(error) {
   console.error(error);
-  showLoading('Could not start: ' + error.message, 0);
-  $('#load').classList.add('failed');
+  track('load failed', { message: String(error.message).slice(0, 200) });
+  window.skarduStop('The game could not start.', String(error.message)); // see public/start.js
 }
 
 /** From loading or the main menu into the saddle. film: 'new' for the whole opening, 'back' for a short one. */
 export function startRiding(message, film = 'back') {
   game.mode = 'ride';
+  game.ride = { since: now(), from: game.here.km };
+  const { route, bike, room: code } = game.plan;
+  track('ride started', { route, bike, continued: film === 'back', friends: !!code });
   game.cameraCut = true;
   game.fade = 1;
   Object.assign(orbit, { yaw: 0, pitch: 0, zoom: 1 });
@@ -102,7 +107,7 @@ export function planTrip(friends) {
   planner($('#plan'), start, back, friends && { ...friends, look: lookAtRoom })
     .then(() => {
       clearTimeout(slow);
-      endCutscene();
+      endLoading();
     })
     .catch((error) => {
       clearTimeout(slow);
@@ -137,6 +142,7 @@ export const menu = new Menu($('#menu'), {
   quit: quitToTitle,
   new: () => planTrip(),
   friends: () => (FRIENDS_SITE ? goToFriends() : planTrip({ code: '' })),
+  songs: songsPage,
   room: () => game?.room?.code,
   roomSummary,
   invite: copyInvite,

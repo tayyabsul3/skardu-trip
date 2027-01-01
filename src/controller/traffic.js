@@ -2,7 +2,7 @@
 // onto the road, and shows the others where they are
 import { clamp, lerp, smooth, LANE, LANE_WIDTH } from '../model/world.js';
 import { GRAVITY } from '../model/ride.js';
-import { FLEET, buildVehicle } from '../view/vehicles/models.js';
+import { FLEET, buildVehicle, showVehicleFrom } from '../view/vehicles/models.js';
 import { repair } from '../view/vehicles/damage.js';
 import { FALL_LENGTH, canFall, poseFall, standUp, wobble } from '../view/vehicles/fallen.js';
 import { isBlocked } from '../model/slides.js';
@@ -24,7 +24,7 @@ const FRIEND_ROOM = 250; // nothing appears this close to a friend
 const SEEN = 1000; // friends hear about vehicles up to this far away
 const MOST_SHOWN = 90;
 /** Vehicles around you: crowded on the plains, fewer up in the mountains. */
-const BUSY = { plains: 36, mountains: 22, from: 900, to: 2000 }; // from, to: metres above the sea
+const BUSY = { plains: 29, mountains: 18, from: 900, to: 2000 }; // from, to: metres above the sea
 const SLIDE_GRIP = 9; // how fast a bike on its side loses speed
 const SILENT = 1.5; // seconds without news before someone else takes a vehicle over
 const newKey = () => Math.floor(Math.random() * 2 ** 45);
@@ -70,6 +70,10 @@ export class Traffic {
     this.copies = []; // spare models, for when two riders bring the same vehicle
     this.point = {};
     road.fleet = this.waiting.slice(); // the road parks copies of these in the towns
+  }
+
+  everyone() {
+    return [...this.active, ...this.waiting, ...this.copies];
   }
 
   remove(vehicle) {
@@ -367,6 +371,7 @@ export class Traffic {
       else this.follow(vehicle, dt);
       vehicle.d = -(LANE + (vehicle.bike ? 1 : 0) + vehicle.aside) * vehicle.dir;
       this.place(vehicle);
+      showVehicleFrom(vehicle, Math.abs(vehicle.s - player.s));
       const happened = this.meet(vehicle, player);
       if (happened?.hit) event = happened;
       else event ||= happened;

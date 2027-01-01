@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
 import { clamp, lerp } from '../../model/world.js';
 
 // ---- shared uniforms: every material reads the same sky, fog, wind & wetness
@@ -37,7 +38,11 @@ export const U = {
   uReflP: { value: new THREE.Vector4() },
   uReflK: { value: 0 },
   uReflW: { value: 0 },
+  uSunMap: { value: null }, // where the mountains let the sun through, see updateSunMap()
+  uSunMapAt: { value: new THREE.Vector3(0, 0, 1) }, // its corner and its size
 };
+/** lite: simpler surfaces for slow graphics cards, set by view/stage.js. */
+export const shading = { lite: false };
 export const GLSL_SKY = /* glsl */ `
 uniform vec3 uSunDir, uSunCol, uSkySun, uSkySunCol, uMoonDir, uMoonCol, uZenith, uHorizon; uniform float uFogD, uFogH, uTime, uGlow, uFlash;
 vec3 skyCol(vec3 d){
@@ -55,15 +60,48 @@ vec3 aerial(vec3 col, vec3 wp){
   return col * ex + skyCol(normalize(vec3(v.x, max(v.y, 0.0) * 0.35, v.z))) * (1.0 - ex);
 }`;
 const V_PARS = /* glsl */ `
-varying vec3 vWP; varying float vSun; uniform vec3 uSunDir; uniform sampler2D uDem; uniform vec2 uDemSize; uniform float uTime, uWind;
-float sunVis(vec3 p){ // march the real DEM towards the sun: mountains throw valley-wide shadows
-  float v = 1.0, t = 85.0; p.y += 12.0;
-  for (int i = 0; i < 10; i++) { vec3 q = p + uSunDir * t; float h = textureLod(uDem, q.xz / uDemSize, 0.0).r; v = min(v, 0.5 + (q.y - h) / (t * 0.05 + 10.0)); t *= 1.62; }
-  return smoothstep(0.0, 1.0, v);
-}`;
+varying vec3 vWP; varying float vSun; uniform vec3 uSunDir; uniform sampler2D uSunMap; uniform vec3 uSunMapAt; uniform float uTime, uWind;
+float sunVis(vec3 p){ return textureLod(uSunMap, (p.xz - uSunMapAt.xy) / uSunMapAt.z, 0.).r; }`;
+
+/**
+ * Mountains throw valley-wide shadows. Once every few frames this marches the real heights towards the sun for the
+ * land around you and keeps the answer in a small picture, so that no corner of any model has to do it again.
+ */
+const SUN_MAP = { pixels: 640, size: 23000, every: 6, snap: 23000 / 640 };
+let sunPass = null;
+let sunAge = 0;
+export function updateSunMap(renderer, x, z) {
+  const first = !sunPass;
+  if (first) {
+    const target = new THREE.WebGLRenderTarget(SUN_MAP.pixels, SUN_MAP.pixels, { depthBuffer: false });
+    const quad = new FullScreenQuad(
+      new THREE.ShaderMaterial({
+        uniforms: U,
+        depthTest: false,
+        depthWrite: false,
+        vertexShader: 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0., 1.); }',
+        fragmentShader: `varying vec2 vUv; uniform vec3 uSunDir, uSunMapAt; uniform sampler2D uDem; uniform vec2 uDemSize;
+          void main(){ vec2 at = uSunMapAt.xy + vUv * uSunMapAt.z; vec3 p = vec3(at.x, textureLod(uDem, at / uDemSize, 0.).r + 12., at.y); float v = 1., t = 85.;
+            for (int i = 0; i < 10; i++) { vec3 q = p + uSunDir * t; float h = textureLod(uDem, q.xz / uDemSize, 0.).r; v = min(v, .5 + (q.y - h) / (t * .05 + 10.)); t *= 1.62; }
+            gl_FragColor = vec4(vec3(smoothstep(0., 1., v)), 1.); }`,
+      }),
+    );
+    sunPass = { target, quad };
+    U.uSunMap.value = target.texture;
+  }
+  if (!first && ++sunAge % SUN_MAP.every) return;
+  const corner = (value) => Math.round((value - SUN_MAP.size / 2) / SUN_MAP.snap) * SUN_MAP.snap;
+  U.uSunMapAt.value.set(corner(x), corner(z), SUN_MAP.size);
+  const before = renderer.getRenderTarget();
+  renderer.setRenderTarget(sunPass.target);
+  sunPass.quad.render(renderer);
+  renderer.setRenderTarget(before);
+}
+
 export function patch(material, options = {}) {
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, U, options.uniforms || {});
+    if (shading.lite) shader.fragmentShader = '#define LITE\n' + shader.fragmentShader;
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\n' + V_PARS + (options.vPars || ''))
       .replace('#include <begin_vertex>', '#include <begin_vertex>\n' + (options.vert || ''))
@@ -107,7 +145,7 @@ export function patch(material, options = {}) {
         code.includes('@@') ? code.replace('@@', `#include <${chunk}>`) : `#include <${chunk}>\n` + code,
       );
   };
-  material.customProgramCacheKey = () => options.key || 'base';
+  material.customProgramCacheKey = () => (options.key || 'base') + (shading.lite ? '-lite' : '');
   return material;
 }
 /** Rim light: a bright edge where the sun or the sky shines past the bike and its rider. */
@@ -129,19 +167,23 @@ export const std = (color, rough = 0.8, metal = 0, x = {}) =>
   );
 
 // lacquered metal: base coat under a glossy clear coat
-export const coat = (color, x = {}) =>
-  patch(
+export const coat = (color, x = {}) => {
+  const lacquer = x.clearcoat ?? 1;
+  const material = patch(
     new THREE.MeshPhysicalMaterial({
       color,
       roughness: 0.42,
       metalness: 0.45,
-      clearcoat: 1,
       clearcoatRoughness: 0.06,
       envMapIntensity: 1.15,
       ...x,
+      clearcoat: shading.lite ? 0 : lacquer,
     }),
     RIM,
   );
+  material.userData.lacquer = lacquer;
+  return material;
+};
 export const GLSL_REFL = /* glsl */ `
 uniform sampler2D uRefl; uniform mat4 uReflM; uniform vec4 uReflP; uniform float uReflK, uReflW;
 vec4 planar(vec3 off, float blur, float range){
@@ -221,7 +263,8 @@ function worley(cells, seed) {
     return [nearest, second, nearestId];
   };
 }
-export function makeTextures(aniso) {
+/** Four kinds of noise in one picture, for clouds, wet patches and worn surfaces. */
+export function makeNoise(aniso) {
   const NOISE_SIZE = 256;
   const noiseA = pnoise(1);
   const noiseB = pnoise(2);
@@ -246,6 +289,12 @@ export function makeTextures(aniso) {
     anisotropy: aniso,
     needsUpdate: true,
   });
+  return noise;
+}
+export function makeTextures(aniso) {
+  const noiseA = pnoise(1);
+  const noiseB = pnoise(2);
+  const noiseC = pnoise(3);
   // ground array: 0 grass/soil, 1 scree & gravel, 2 rock, 3 asphalt   rgb = tint, a = height
   const SIZE = 512;
   const colorData = new Uint8Array(SIZE * SIZE * 16);
@@ -339,7 +388,7 @@ export function makeTextures(aniso) {
     });
     return t;
   };
-  U.uNoise.value = noise;
+  U.uNoise.value = makeNoise(aniso);
   U.uGround.value = toArrayTexture(colorData);
   U.uGroundN.value = toArrayTexture(normalData);
 }

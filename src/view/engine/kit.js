@@ -1,7 +1,7 @@
 // Kit collects simple coloured shapes and builds them as one mesh per material
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
-import { chamfer } from '../vehicles/hard.js';
+import { chamfer, thin } from '../vehicles/hard.js';
 import { footprint } from '../world/solids.js';
 import { BOARD_ROWS } from '../world/signs.js';
 
@@ -23,17 +23,35 @@ const SURFACES = { b: 1, s: 2, p: 3, t: 4, w: 5, c: 6 }; // brick, stone, old pl
 /** The plain colour, for paint that must match. */
 export const paintOf = (color) =>
   new THREE.Color(typeof color === 'string' && color[1] === '#' ? color.slice(1) : color);
+const SOFT = 0.07; // metres
 const DUST = new THREE.Color(1.04, 1, 0.92);
+/** Small all round, or a thin bar: a railing, the rib of a roof. */
+function isSmall(geometry, limit) {
+  geometry.computeBoundingBox();
+  const { min, max } = geometry.boundingBox;
+  const [, middle, longest] = [max.x - min.x, max.y - min.y, max.z - min.z].sort((a, b) => a - b);
+  return longest < limit || (middle < THIN && longest < 1.3);
+}
+const THIN = 0.1; // metres
+const SMALL_PIECE = 40; // metres, see Kit.piece
 export class Kit {
   // accumulates primitives with vertex colours into one mesh
   constructor(bevel = 0.035) {
     this.b = {};
     this.bev = bevel;
+    /** Without a bevel, only boxes at least this thick get softer edges: whole houses, walls and pillars. */
+    this.softFrom = Infinity;
     /** 0-1: how far colours fade towards the grey of cement and dust. */
     this.fade = 0;
     /** Set to a list to write down what a bike can run into. solidKind: see KINDS in solids.js */
     this.solids = null;
     this.solidKind = 0;
+    /** Long stretches are cut into pieces of this many metres, so that what you cannot see is not drawn. */
+    this.piece = 0;
+    /** Parts smaller than this many metres, and thin bars, go into meshes of their own, with userData.small set. See Road.update(). */
+    this.smallBelow = 0;
+    /** Corners closer together than this become one, see thin() in hard.js. */
+    this.cell = 0;
   }
   add(source, color, matrix, glow = 0) {
     if (this.solids) footprint(this.solids, source, matrix, this.solidKind);
@@ -59,9 +77,11 @@ export class Kit {
     (this.b[bucket] ||= []).push(geometry);
   }
   box(width, height, depth, color, base, x = 0, y = 0, z = 0, turnY = 0, glow = 0, turnX = 0, turnZ = 0) {
-    if (Math.min(width, height, depth) > 0.09 && this.bev)
+    const least = Math.min(width, height, depth);
+    const cut = least > 0.09 && this.bev ? this.bev : least > this.softFrom ? SOFT : 0;
+    if (cut)
       return this.add(
-        chamfer(width, height, depth, this.bev),
+        chamfer(width, height, depth, cut),
         color,
         base
           .clone()
@@ -145,6 +165,29 @@ export class Kit {
       ),
     );
   }
+  pieces(parts) {
+    if (!this.piece || parts.length < 150) return [parts];
+    const pieces = [];
+    for (const part of parts) {
+      const [x, , z] = part.attributes.position.array;
+      (pieces[Math.floor(Math.hypot(x, z) / this.piece)] ||= []).push(part);
+    }
+    return pieces.filter(Boolean);
+  }
+  /** [[parts, small], ...] */
+  bySize(parts) {
+    if (!this.smallBelow) return [[parts, false]];
+    const large = [];
+    const small = [];
+    for (const part of parts) {
+      if (!isSmall(part, this.smallBelow)) large.push(part);
+      else {
+        const [x, , z] = part.attributes.position.array;
+        (small[Math.floor(Math.hypot(x, z) / SMALL_PIECE)] ||= []).push(part);
+      }
+    }
+    return [...(large.length ? [[large, false]] : []), ...small.filter(Boolean).map((some) => [some, true])];
+  }
   build(...target) {
     for (const _ of this.buildSteps(...target)); // all at once
   }
@@ -166,14 +209,18 @@ export class Kit {
       group.add(mesh);
     }
     for (const [bucket, parts] of Object.entries(this.b)) {
-      yield;
-      const mesh = new THREE.Mesh(
-        mergeGeometries(parts),
-        bucket === 'g' ? solid : bucket === 'e' ? glow : materials[bucket] || solid,
-      );
-      mesh.castShadow = !['e', 'n', 'h'].includes(bucket);
-      mesh.receiveShadow = true;
-      group.add(mesh);
+      for (const [piece, small] of this.pieces(parts).flatMap((piece) => this.bySize(piece))) {
+        yield;
+        const merged = mergeGeometries(piece);
+        const mesh = new THREE.Mesh(
+          this.cell ? thin(merged, this.cell) : merged,
+          bucket === 'g' ? solid : bucket === 'e' ? glow : materials[bucket] || solid,
+        );
+        mesh.castShadow = !['e', 'n', 'h'].includes(bucket);
+        mesh.receiveShadow = true;
+        mesh.userData.small = small;
+        group.add(mesh);
+      }
     }
   }
 }

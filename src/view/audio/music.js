@@ -67,6 +67,7 @@ export class Music {
     this.tune(0);
   }
 
+  /** station: its number, or null for silence. */
   tune(station) {
     if (station === this.station) return;
     const { ctx } = this;
@@ -83,6 +84,7 @@ export class Music {
 
   /** Schedules everything that starts before `time`. */
   playUntil(time) {
+    if (this.station === null) return;
     const now = this.ctx.currentTime;
     const station = STATIONS[this.station];
     const ahead = this.clock() - now; // the shared clock, seen from this sound card

@@ -26,8 +26,9 @@ const WALLS = /* glsl */ `
       float plank = floor(w.x / .19), tone = fract(sin(plank * 91.7) * 4375.5); base *= .74 + tone * .4; base *= .84 + texture2D(uNoise, vec2(w.x * 1.7 + tone, w.y * .07)).g * .32;
       base *= 1. - .55 * smoothstep(.44, .5, abs(fract(w.x / .19) - .5)) * crisp;
     } else {
-      vec2 q = w / .11; vec2 id = floor(q); float tone = fract(sin(dot(id, vec2(127.1, 311.7))) * 43758.5); base *= mix(1., .6 + tone * .75, crisp);
-      base *= 1. - .5 * max(step(.985, fract(w.x / 1.5)), step(.98, fract(w.y / 1.1))) * crisp;
+      vec4 chips = texture2D(uNoise, w * 1.9), fine = texture2D(uNoise, w * 4.3 + .37); float chip = smoothstep(.38, .62, chips.a * .55 + fine.a * .45); // chips in cement, poured in slabs
+      base *= mix(.96, .74 + chip * .34 + (chips.g - .5) * .3, crisp); vec2 slab = abs(fract(w / vec2(1.5, 1.1)) - .5); float tone = fract(sin(dot(floor(w / vec2(1.5, 1.1)), vec2(127.1, 311.7))) * 43758.5);
+      base *= (.93 + tone * .12) * (1. - .42 * max(smoothstep(.488, .496, slab.x), smoothstep(.484, .494, slab.y)) * crisp);
     }
     diffuseColor.rgb = base;
   }

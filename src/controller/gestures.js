@@ -4,7 +4,7 @@ import { game } from '../model/state.js';
 /** Length of each animation in seconds. The poses themselves live in vehicles/rider.js. */
 export const GESTURES = {
   ...{ chai: 7.6, snack: 4.5, wave: 1.9, flag: 3.6, horn: 0.5, lights: 0.45, peace: 1e9, call: 3.1 },
-  ...{ kickL: 0.62, kickR: 0.62, stickL: 0.95, stickR: 0.95 },
+  ...{ kickL: 0.5, kickR: 0.5, stickL: 0.66, stickR: 0.66 },
 };
 
 export function playAction(name) {

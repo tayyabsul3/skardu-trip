@@ -3,27 +3,49 @@ import { HALF, smooth } from '../model/world.js';
 import { game } from '../model/state.js';
 
 const STANDS_AT = 2.2; // game.stopTime when the side stand is down and the rider gets off
-const SLOW = 3.2; // about 8 km/h: slow enough to put a foot down
-/** How close to the place you must be: along the road, and sideways. */
-const REACH = { fuel: [7, 5.5], other: [14, 5] };
+const SLOW = 5; // about 13 km/h: slow enough to put a foot down
+/** How close you must be to stop, in metres along the road. Sideways the left lane or anything beside it will do. */
+const REACH = { fuel: 17, town: 16, dhaba: 16, view: 16, shop: 6.5 };
+/** From this far away a place is announced, so that you can brake in time. */
+const SEEN = { fuel: 130, shop: 45, other: 110 };
+const BEHIND = 30;
+const LEFT_LANE = HALF - 4.6;
+const SHOP_PACE = 15; // quicker than about 40 km/h you are only passing through the bazaar
 
 /** How far before the end of the road the journey counts as finished. */
 const FINISH = 140;
 const isFinish = (stop) => stop === game.road.stops.at(-1);
-/** Close enough for the hint about stopping. */
-export const inSight = (stop) => Math.abs(stop.s - game.trip.s) < (isFinish(stop) ? FINISH : 45);
 
 /** 'here' when you can stop now, 'slow' when you only have to brake, 'near' when you must ride closer. */
-export function stopState(stop) {
+function stateOf(stop) {
   const { trip } = game;
   if (isFinish(stop)) return trip.v < SLOW ? 'here' : 'slow'; // anywhere in the bazaar will do
   if (!stop.park) return 'near';
-  const [along, across] = REACH[stop.type] || REACH.other;
-  // where the bank is too steep to reach the place, the edge of the road will do
-  const wanted = Math.min(Math.abs(stop.park.d), stop.type === 'fuel' ? Infinity : HALF + 1.5);
-  const close = Math.abs(trip.s - stop.park.s) < along && Math.abs(-trip.d - wanted) < across;
+  const left = -trip.d;
+  const close =
+    Math.abs(trip.s - stop.park.s) < (REACH[stop.type] || REACH.view) &&
+    left > LEFT_LANE &&
+    left < Math.abs(stop.park.d) + 6;
   if (!close) return 'near';
   return trip.v < SLOW ? 'here' : 'slow';
+}
+
+const RANK = { here: 0, slow: 1, near: 2 };
+/** The place the prompt is about: { stop, state, ahead } or null. ahead: metres until you are there. */
+export function placeToStop() {
+  const { trip, road } = game;
+  let best = null;
+  for (const stop of [...road.stops, ...road.shops]) {
+    const ahead = stop.s - trip.s;
+    const seen = isFinish(stop) ? FINISH : (SEEN[stop.type] ?? SEEN.other);
+    if (ahead > seen || ahead < (isFinish(stop) ? -FINISH : -BEHIND)) continue;
+    if (stop.type === 'shop' && trip.v > SHOP_PACE) continue;
+    const state = stateOf(stop);
+    if (state === 'near' && ahead < 0 && trip.v > SLOW) continue; // you have passed it
+    const rank = RANK[state] * 1000 + Math.abs(ahead) + (state === 'near' && stop.type === 'shop' ? 60 : 0);
+    if (!best || rank < best.rank) best = { stop, state, ahead, rank };
+  }
+  return best;
 }
 
 export function standStill() {

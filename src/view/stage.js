@@ -2,9 +2,11 @@
 import * as THREE from 'three';
 import { clamp } from '../model/world.js';
 import { makePost, Mirror } from './engine/post.js';
+import { shading } from './engine/gfx.js';
+import { suitedPreset } from './engine/tier.js';
 import { RearView } from './engine/rearView.js';
 import { Sound } from './audio/audio.js';
-import { SET, keep } from '../model/settings.js';
+import { PRESET, SET, keep } from '../model/settings.js';
 import { $, game, quality, query } from '../model/state.js';
 import { render } from './render.js';
 import { updateHud } from './ui/hud.js';
@@ -14,6 +16,14 @@ export const renderer = new THREE.WebGLRenderer({
   canvas: $('#view'),
   powerPreference: 'high-performance',
   antialias: false,
+});
+/** The graphics card can drop the game, mostly when its memory is full. Usually it comes back by itself. */
+renderer.domElement.addEventListener('webglcontextlost', () => {
+  const given = setTimeout(
+    () => window.skarduStop('The graphics card stopped.', 'Close other tabs and games, then try again.'),
+    5000,
+  );
+  renderer.domElement.addEventListener('webglcontextrestored', () => clearTimeout(given), { once: true });
 });
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -27,9 +37,46 @@ export const mirror = new Mirror(renderer, scene);
 export const rearView = new RearView(renderer, scene);
 export const sound = new Sound();
 
+if (!SET.picked && SET.preset === 'high' && !SET.measured) usePreset(suitedPreset(renderer.getContext()));
+SET.measured = true; // from now on the frame rate decides, see adaptResolution() in main.js
+keep();
 if (query.has('mute')) SET.musicOn = SET.effectsOn = false;
 
-export const fullPixelRatio = () => clamp(Math.min(devicePixelRatio, 1.5) * SET.res, 0.5, 2.5);
+const MOST_PIXELS = 2.6e6; // at a resolution of 100%, however large the screen is
+const LEAST_PIXELS = 0.36e6;
+const ratioFor = (pixels) => Math.sqrt(pixels / (innerWidth * innerHeight));
+export const leastPixelRatio = () => Math.min(ratioFor(LEAST_PIXELS), fullPixelRatio());
+export const fullPixelRatio = () =>
+  clamp(Math.min(devicePixelRatio, 1.5, ratioFor(MOST_PIXELS)) * SET.res, 0.3, 2.5);
+
+export function usePreset(name) {
+  Object.assign(SET, { preset: name }, PRESET[name]);
+  keep();
+}
+
+/** Simpler or full surfaces. Materials made later look at `shading` by themselves. */
+function applyLite() {
+  quality.lite = SET.lite;
+  post.sp.setSamples(SET.lite ? 0 : 4);
+  if (game) for (const { group } of game.traffic.everyone()) castShadows(group, !SET.lite);
+  if (game?.bike) castShadows(game.bike.root, !SET.lite, 0.2);
+  if (shading.lite === SET.lite) return;
+  shading.lite = SET.lite;
+  scene.traverse(({ material }) => {
+    for (const one of material ? [material].flat() : []) {
+      if (one.userData.lacquer) one.clearcoat = SET.lite ? 0 : one.userData.lacquer;
+      one.needsUpdate = true;
+    }
+  });
+}
+/** smallest: parts with a smaller radius than this (metres) cast no shadow, unless `on`. */
+function castShadows(group, on, smallest = Infinity) {
+  group.traverse((part) => {
+    if (!part.isMesh || !(part.userData.casts ??= part.castShadow)) return;
+    if (!on && !part.geometry.boundingSphere) part.geometry.computeBoundingSphere();
+    part.castShadow = on || part.geometry.boundingSphere.radius > smallest;
+  });
+}
 
 /** Draw one frame while the menu is open, so a changed setting shows at once. */
 function redrawBehindMenu() {
@@ -96,6 +143,7 @@ export function applySettings(id) {
   }
   quality.lod = SET.detail;
   quality.veg = SET.veg;
+  applyLite();
 
   post.sp.blur = SET.blur > 0;
   post.sp.amt = SET.blur / 100;

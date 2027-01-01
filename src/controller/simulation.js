@@ -6,6 +6,7 @@ import { SET } from '../model/settings.js';
 import { SPEED_TO_KMH, damp, game, keys, pad } from '../model/state.js';
 import { sound } from '../view/stage.js';
 import { pulseNitro, showGearChange, toast } from '../view/ui/hud.js';
+import { track } from '../analytics.js';
 import { say } from './chatter.js';
 import { watchManners } from './manners.js';
 import { STORY } from '../model/story.js';
@@ -73,7 +74,7 @@ function enginePower() {
     smooth(0.8, 1, trip.fatigue) * 0.2 -
     smooth(0.85, 1, trip.hunger) * 0.3 -
     (trip.warm < 0.12 ? 0.15 : 0);
-  return air * rider * (0.75 + 0.25 * rider);
+  return air * rider * (0.75 + 0.25 * rider) * (trip.tuned > 0 ? 1.08 : 1);
 }
 
 function rideBike(dt, controls) {
@@ -163,6 +164,7 @@ function hitRoadside(result) {
   }
 }
 
+const HEAD_ON = 0.68; // share of your speed that goes into a thing when you hit it squarely
 /** from: where the bike was a moment ago. */
 function hitSolid(from) {
   const { trip, motion } = game;
@@ -171,16 +173,17 @@ function hitSolid(from) {
   const { kind, side } = hit;
   const into = trip.v * hit.into;
   const before = trip.v;
+  const square = hit.into > HEAD_ON; // otherwise you slide along it and ride on
   // a mostly head-on hit counts with your full speed, whatever the angle of the surface
-  if ((hit.into > 0.5 ? trip.v : into) > CRASH_SPEED.obstacle && kind !== 'person')
+  if ((square ? trip.v > CRASH_SPEED.obstacle : into > CRASH_SPEED.brush) && kind !== 'person')
     return startCrash(kind, side);
   if (['person', 'stall', 'animal'].includes(kind) && trip.v > 3 && game.hitCooldown <= 0) say(kind, 1800);
-  // straight into it: the bike stops dead. Along it: only that share of the speed is lost
-  trip.v = hit.into > 0.3 ? 0 : trip.v * (1 - hit.into);
+  // straight into it: the bike stops dead. Along it: only part of the speed is lost
+  trip.v = square ? 0 : trip.v * (1 - hit.into * 0.8);
   // only a scrape turns the bike along the thing, any real hit leaves you facing it
-  if (motion.heading * side < 0 && hit.into <= 0.3 && Math.cos(motion.heading) > 0)
+  if (motion.heading * side < 0 && !square && Math.cos(motion.heading) > 0)
     motion.heading = lerp(motion.heading, side * 0.04, 0.5);
-  if (hit.into > 0.3) game.blocked = 0.3;
+  if (square) game.blocked = 0.3;
   const lost = Math.max(into, before - trip.v); // whatever slows you down is also felt
   if (lost < 0.5 || game.hitCooldown > 0) return;
   game.hitCooldown = 0.45;
@@ -188,16 +191,26 @@ function hitSolid(from) {
   feelHit(lost / 9 + 0.12, side, { noise: soft ? 'soft' : 'bump', sparks: !soft && lost > 3 });
 }
 
-/** Bike and vehicle never share the same space, however slowly they meet. */
+/** share: of the width you have in common with the vehicle, 0 to 1. Less than this is a hit along its side. */
+const GRAZE = { share: 0.55, aside: 0.22, deep: 0.3, throws: 27 };
+/** How much of your width is in the vehicle's way: 1 in the middle of it, 0 when you only just touch. */
+const inTheWay = (vehicle) => 1 - Math.abs(game.trip.d - vehicle.d) / (vehicle.halfWidth + 0.36);
+
+/**
+ * Bike and vehicle never share the same space, however slowly they meet. Along its side you are pushed aside and keep
+ * rolling, only in front of it or behind it you are stopped. Returns true for a hit along the side.
+ */
 function keepApart(vehicle) {
   const { trip, motion } = game;
   const reach = vehicle.halfWidth + 0.36;
   const length = vehicle.length / 2 + 0.96;
   const [along, across] = [trip.s - vehicle.s, trip.d - vehicle.d];
-  if (Math.abs(across) >= reach || Math.abs(along) >= length) return;
+  const room = reach - Math.abs(across);
+  const grazing = inTheWay(vehicle) < GRAZE.share;
+  if (room <= 0 || Math.abs(along) >= length) return grazing;
   const from = { s: trip.s, d: trip.d };
-  if (reach - Math.abs(across) < length - Math.abs(along) && Math.abs(across) > reach * 0.4)
-    trip.d = vehicle.d + (Math.sign(across) || 1) * reach;
+  if (grazing || room < length - Math.abs(along) - 1)
+    trip.d += (Math.sign(across) || 1) * Math.min(room, GRAZE.aside); // a few frames, not a jump
   else {
     const way = Math.sign(along) || -1;
     trip.s = vehicle.s + way * length;
@@ -208,6 +221,7 @@ function keepApart(vehicle) {
     if (way * vehicle.dir > 0) vehicle.speed = Math.min(vehicle.speed, Math.max(0, trip.v * vehicle.dir));
   }
   moveSolid(from, trip);
+  return grazing;
 }
 
 const DAMAGE = { from: 3.5, full: 24 }; // closing speeds in metres per second
@@ -232,10 +246,15 @@ function hitTraffic(dt) {
   const over = game.hop?.up > JUMPED_OVER;
   const event = traffic.update(dt, { ...trip, v: pace, d: over ? -60 : trip.d });
   if (event?.hit) {
-    const { vehicle, overlap } = event;
+    const { vehicle } = event;
     const side = Math.sign(trip.d - vehicle.d) || -1;
     const closing = Math.abs(pace - vehicle.speed * vehicle.dir);
-    if (closing > CRASH_SPEED.vehicle && overlap > 0.3) {
+    const depth = inTheWay(vehicle);
+    const grazing = depth < GRAZE.share;
+    const falls = grazing
+      ? closing > GRAZE.throws && depth > GRAZE.deep // the handlebar catches, at speed that throws you
+      : closing > CRASH_SPEED.vehicle;
+    if (falls && (!grazing || game.hitCooldown <= 0)) {
       damage(vehicle, closing, pace);
       if (!vehicle.fall) vehicle.halt = 5;
       keepApart(vehicle);
@@ -243,13 +262,18 @@ function hitTraffic(dt) {
     }
     keepApart(vehicle);
     if (game.hitCooldown > 0) return;
-    game.hitCooldown = 1.4;
+    game.hitCooldown = grazing ? 0.7 : 1.4;
     if (closing < 1.5) return;
-    damage(vehicle, closing, pace);
+    damage(vehicle, grazing ? closing * (0.35 + depth) : closing, pace);
     if (!vehicle.fall) sound.horn(vehicle.big);
-    motion.heading += side * 0.1 * Math.sign(Math.cos(motion.heading)); // pushed aside
-    trip.v *= 0.6;
-    feelHit(closing / 9 + 0.2, side, { sparks: true });
+    const facing = Math.sign(Math.cos(motion.heading)) || 1;
+    motion.heading += side * (grazing ? 0.05 : 0.1) * facing; // pushed aside
+    if (grazing) {
+      const force = clamp(closing / 32) * (0.5 + depth);
+      trip.v *= 1 - 0.1 - force * 0.25;
+      motion.leanRate += side * facing * force * 2.6; // the bike shakes its head, you hold it
+      feelHit(0.2 + force * 0.5, side, { sparks: true });
+    } else feelHit(closing / 9 + 0.2, side, { sparks: true });
     say('bump', 2000);
   } else if (event?.honk) {
     sound.horn(event.vehicle.big);
@@ -282,6 +306,7 @@ function reachPlaces() {
   );
   if (place) {
     trip.seen.push(place.name);
+    track('place reached', { place: place.name });
     const stamp = STAMPS[place.name] ? ' Yahan ruk ke stamp lagwao!' : '';
     toast(`${place.name}. ${STORY[place.name]}${stamp}`, 5500);
     checkpoint(place.name);

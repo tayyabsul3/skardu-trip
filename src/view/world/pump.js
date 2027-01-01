@@ -1,7 +1,7 @@
 // Fuel for both the 3D petrol stations and the filling panel
 import { person } from './people.js';
 import { WIDE } from '../../model/world.js';
-export const PRICE = 265;
+import { PRICES } from '../../model/prices.js';
 export function buildPump(road, kit, group, stop, R) {
   const matrix = road.frame(stop.s, -12.2, true, 0);
   const green = '#0d6b3a';
@@ -55,7 +55,7 @@ export function buildPump(road, kit, group, stop, R) {
           ctx.textAlign = 'left';
           ctx.fillText('Litres', 12, 44);
           ctx.fillText('Rs', 12, 92);
-          ctx.fillText(`Rs ${PRICE} / litre`, 12, 124);
+          ctx.fillText(`Rs ${PRICES.petrol} / litre`, 12, 124);
         },
         (side * Math.PI) / 2,
       );
@@ -143,11 +143,11 @@ export function buildPump(road, kit, group, stop, R) {
         ctx.font = 'bold 40px Arial';
         ctx.fillText('Petrol', 128, 214);
         ctx.font = 'bold 84px Arial';
-        ctx.fillText(String(PRICE), 128, 296);
+        ctx.fillText(String(PRICES.petrol), 128, 296);
         ctx.font = 'bold 40px Arial';
         ctx.fillText('Diesel', 128, 372);
         ctx.font = 'bold 84px Arial';
-        ctx.fillText('272', 128, 454);
+        ctx.fillText('362', 128, 454);
       },
       boardSide,
     );

@@ -1,6 +1,6 @@
 // Everything drawn over the 3D view while riding
-import { playCutscene } from './cutscene.js';
-import { inSight, stopState } from '../../controller/parking.js';
+import { showProgress } from './loading.js';
+import { placeToStop } from '../../controller/parking.js';
 import { clamp } from '../../model/world.js';
 import { WX } from '../world/weather.js';
 import { SET, codes, keyName } from '../../model/settings.js';
@@ -22,7 +22,13 @@ const ICONS = {
     '<path d="M3 12h18a9 9 0 0 1-6 8H9a9 9 0 0 1-6-8zM8 8.500c-1.500-1.500 1-2.500 0-4.500M12 8.500c-1.500-1.500 1-2.500 0-4.500M16 8.500c-1.500-1.500 1-2.500 0-4.500"/>',
   fatigue: '<path d="M19.500 14.500A8 8 0 1 1 10 4.500a6.500 6.500 0 0 0 9.500 10zM15 4h5l-5 5h5"/>',
 };
-const STOP_VERBS = { fuel: 'Fill petrol at', view: 'Stop at', town: 'Take a break in', dhaba: 'Chai at' };
+const STOP_VERBS = {
+  fuel: 'Fill petrol at',
+  view: 'Stop at',
+  town: 'Take a break in',
+  dhaba: 'Chai at',
+  shop: 'Go into',
+};
 
 const unitScale = () => (SET.units === 'mi' ? 0.621 : 1);
 export const formatDistance = (km) => `${Math.max(1, Math.round(km * unitScale()))} ${SET.units}`;
@@ -31,11 +37,7 @@ export const formatSpeed = (kmh) => `${Math.round(kmh * unitScale())} ${SET.unit
 export const keyLabel = (action) => keyName(codes(action)[0]);
 
 export function showLoading(text, progress) {
-  const screen = $('#load');
-  playCutscene();
-  screen.classList.remove('off', 'failed');
-  screen.querySelector('p').textContent = text;
-  screen.style.setProperty('--done', clamp(progress));
+  showProgress(text, clamp(progress));
 }
 export const isLoading = () => !$('#load').classList.contains('off');
 
@@ -222,19 +224,22 @@ function updateMeters() {
   $('#bars').innerHTML = bars.join('') + `<div class="inv">${pockets.join('<br>')}</div>`;
 }
 
-function promptText(near) {
+function promptText() {
+  const { stop, state, ahead } = game.place || {};
   const hint = (action, text) => `<kbd>${keyLabel(action)}</kbd> ${text}`;
   if (game.crash) return game.crash.time > 0.8 ? hint('use', 'Get back up') : '';
   if (slideHere() && game.trip.v < 1) return hint('use', 'Hold to move the rocks');
   if (game.rope) return hint('rope', 'Untie the rope');
   if (game.stuck > 1) return hint('use', 'Back to the road');
-  if (game.stopState === 'here') return hint('use', `${STOP_VERBS[near.type]} ${near.name}`);
-  if (game.stopState === 'slow') return `${near.name}: slow down to stop`;
-  if (game.stopState === 'near' && game.trip.v < 9)
-    return near.type === 'fuel' ? 'Ride up to the pump and stop' : `${near.name}: pull over on the left`;
+  if (state === 'here') return hint('use', `${STOP_VERBS[stop.type]} ${stop.name}`);
+  if (state === 'slow') return `${stop.name}: slow down to stop`;
   const friend = friendInTrouble();
   if (friend) return hint('rope', `Tie the rope to ${friend.rider.name}`);
   if (game.trip.fuel <= 0) return hint('use', 'Ask a passing truck for petrol');
+  if (state === 'near')
+    return ahead > 20
+      ? `${stop.name} in ${Math.round(ahead / 10) * 10} m, on the left`
+      : `${stop.name}: pull over on the left`;
   return '';
 }
 
@@ -260,9 +265,7 @@ export function updateHud() {
   const { trip, here, weather, world } = game;
   const near = nearestStop();
   const next = nextPlace();
-  game.near = near;
-  const canStop = game.mode === 'ride' && !game.crash && inSight(near);
-  game.stopState = canStop ? stopState(near) : '';
+  game.place = game.mode === 'ride' && !game.crash && !game.arriving ? placeToStop() : null;
 
   updateSpeed();
   updateMeters();
@@ -278,7 +281,7 @@ export function updateHud() {
     `Day ${trip.day}, ${WX[weather.kind].label}, ${Math.round(weather.temp)}°C`;
   $('#left').textContent = `${formatDistance(world.r.km.at(-1) - here.km)} to Skardu`;
   $('#alt').textContent = `${Math.round(here.el).toLocaleString()} m`;
-  $('#prompt').innerHTML = promptText(near);
+  $('#prompt').innerHTML = promptText();
   if (isRiderView()) updatePhone(near, next);
   else if (game.mode !== 'photo' && SET.mini) game.map.mini($('#mini'), here);
 }
@@ -293,7 +296,7 @@ const KEY_LIST = [
   [['mic'], 'talk to friends'],
   [['kick', 'stick'], 'kick, stick'],
   [['rope'], 'tow rope'],
-  [['radio'], 'radio station'],
+  [['radio', 'song'], 'radio, my songs'],
   [['use'], 'stop, get up'],
   [['wheel'], 'quick wheel'],
   [['view'], 'camera'],

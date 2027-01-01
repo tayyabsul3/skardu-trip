@@ -7,12 +7,12 @@ import { VIEWS } from '../view/camera.js';
 import { keyLabel, toast, toggleKeyList } from '../view/ui/hud.js';
 import { toggleFullScreen } from '../view/ui/fullScreen.js';
 import { passHours } from './time.js';
-import { openStop } from './stops.js';
+import { arriveAt, openStop } from './stops.js';
 import { pause } from './screens.js';
 import { takePhoto, togglePhotoMode } from './photo.js';
 import { attack } from './fight.js';
 import { slideHere } from './landslides.js';
-import { nextStation } from './radio.js';
+import { nextSong, nextStation } from './radio.js';
 import { toggleRope } from './rope.js';
 import { toggleMic } from './voice.js';
 import { playAction } from './gestures.js';
@@ -48,6 +48,7 @@ const ALWAYS = {
   fullscreen: toggleFullScreen,
   mic: toggleMic,
   radio: nextStation,
+  song: nextSong,
 };
 
 function showView(view) {
@@ -101,7 +102,7 @@ const RIDING = {
     if (firstHelp()) return;
     if (game.trip.v < 1 && slideHere()) return; // held down: you are moving rocks, see landslides.js
     if (game.stuck > 1) getUnstuck();
-    else if (game.stopState === 'here') openStop(game.near);
+    else if (game.place?.state === 'here') arriveAt(game.place.stop);
     else if (game.trip.fuel <= 0) askForPetrol();
   },
   chai: () => (game.trip.cups ? drinkChai(game.trip) : toast('Thermos khaali hai.', 1800)),

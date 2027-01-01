@@ -2,14 +2,17 @@
 import { clamp, smooth, STRETCH } from '../model/world.js';
 import { U } from '../view/engine/gfx.js';
 import { HARD, SET } from '../model/settings.js';
-import { SCALE, game, packed } from '../model/state.js';
+import { SCALE, SPEED_TO_KMH, game, packed } from '../model/state.js';
 import { formatDistance, keyLabel, toast } from '../view/ui/hud.js';
 import { puncture } from './breakdown.js';
 import { isRacing } from './race.js';
 import { fadeThrough, passHours } from './time.js';
 
-/** How fast you get hungry and tired: about one meal every second day, or every 45 minutes of riding. */
-const APPETITE = 3;
+/** How fast you get hungry and tired: something to eat about every quarter of an hour of riding, a rest every half. */
+const APPETITE = 3.8;
+const TIRING = 3;
+/** Above this speed the wind costs petrol: half as much again at 90 km/h. The makers measure at 50. */
+const EASY_SPEED = 50; // km/h
 const HOT = { from: 33, to: 41 }; // degrees: the midday sun on the plains
 
 /** Show a warning once, and arm it again when things are fine. */
@@ -25,7 +28,8 @@ function burnPetrol(dt, km, { throttle, boosting, difficulty }) {
   const { trip, here, bikeSpec, road } = game;
   const perKm = 1 / bikeSpec.kml;
   const climb = 1 + Math.max(0, here.grade) * 4;
-  const extra = difficulty - 1 + (boosting ? 1.5 : 0);
+  const wind = (Math.max(0, trip.v * SPEED_TO_KMH - EASY_SPEED) / 57) ** 1.5;
+  const extra = difficulty - 1 + wind + (boosting ? 1.5 : 0);
   trip.fuel = Math.max(0, trip.fuel - km * perKm * (climb + extra) - (throttle ? 0.00004 : 0) * dt);
 
   if (trip.fuel <= 0 && trip.jerry) {
@@ -45,7 +49,16 @@ function updateBody(dt, difficulty) {
   const { rain, snow } = weather.cur;
   const chill =
     clamp((17 - weather.temp) / 24, -0.4, 1.5) + rain * (packed('raincoat') ? 0.08 : 0.5) + snow * 0.3;
-  trip.warm = clamp(trip.warm - chill * dt * 0.0042 * difficulty * (packed('jacket') ? 0.5 : 1));
+  trip.warm = clamp(
+    trip.warm -
+      chill *
+        dt *
+        0.0042 *
+        difficulty *
+        (packed('jacket') ? 0.5 : 1) *
+        (trip.shawl ? 0.6 : 1) *
+        (trip.gloves ? 0.8 : 1),
+  );
   trip.hunger = clamp(trip.hunger + dt * 0.00062 * APPETITE * difficulty * (trip.warm < 0.3 ? 1.4 : 1));
 
   const thinAir = here.el > 3500;
@@ -55,7 +68,7 @@ function updateBody(dt, difficulty) {
     (1 + smooth(HOT.from, HOT.to, weather.temp) * 0.7) *
     (trip.hunger > 0.8 ? 1.7 : 1) *
     (thinAir && !packed('meds') ? 2.4 : 1);
-  trip.fatigue = clamp(trip.fatigue + dt * 0.00034 * APPETITE * difficulty * tiring);
+  trip.fatigue = clamp(trip.fatigue + dt * 0.00034 * TIRING * difficulty * tiring);
 
   warnOnce('cold', trip.warm < 0.2, trip.warm > 0.4, () => 'Ungliyan jam gayi hain. Chai dhoondein.');
   warnOnce('hunger', trip.hunger > 0.72, trip.hunger < 0.5, () =>
@@ -102,6 +115,7 @@ export function updateNeeds(dt, { throttle, boosting, offRoad }) {
   const difficulty = HARD[SET.diff];
   const km = trip.v * dt * 0.00105 * SCALE;
   if (trip.care > 0) trip.care -= km;
+  if (trip.tuned > 0) trip.tuned -= km;
   burnPetrol(dt, km, { throttle, boosting, difficulty });
   updateBody(dt / STRETCH, difficulty); // the meters were made for the shortest road, 1:10
   if (trip.fatigue >= 1 && !game.dozed) fallAsleep();

@@ -17,8 +17,8 @@ import { playAction } from './gestures.js';
  * hurt: share of their balance, push: how far their bike turns away.
  */
 const BLOWS = {
-  kick: { lands: 0.24, wait: 0.9, along: 2, across: 2.1, hurt: 0.5, push: 0.12 },
-  stick: { lands: 0.4, wait: 1.5, along: 2.5, across: 2.8, hurt: 0.7, push: 0.06 },
+  kick: { lands: 0.15, wait: 0.6, along: 2, across: 2.1, hurt: 0.5, push: 0.12 },
+  stick: { lands: 0.26, wait: 0.95, along: 2.5, across: 2.8, hurt: 0.7, push: 0.06 },
 };
 /** Two bikes that touch. Speeds are how much faster the one behind is, in metres per second. */
 const TOUCH = { length: 1.95, width: 0.62, felt: 1.5, throws: 7, throwsBoth: 14, wait: 0.8, apart: 3 };
@@ -60,7 +60,15 @@ export function attack(kind) {
   nextBlow = now() + BLOWS[kind].wait;
   blow = { kind, side: pickSide(), left: BLOWS[kind].lands };
   playAction(kind + (blow.side < 0 ? 'L' : 'R'));
-  sound.puff(BLOWS[kind].lands * 0.5, 0.22, 500, 1500, 0.35, 'bandpass');
+  sound.puff(BLOWS[kind].lands * 0.4, 0.16, 600, 2100, 0.42, 'bandpass'); // the rush of air
+  game.motion.leanRate += blow.side * (kind === 'kick' ? 0.5 : 0.25); // your weight goes with it
+}
+
+/** It landed: a dull thud, time stops for a blink and the blow pushes you back too. */
+function strike(kind, side) {
+  game.trip.stats.kicks++;
+  feelHit(kind === 'kick' ? 0.45 : 0.55, 0, { noise: 'bump', sparks: false });
+  game.motion.leanRate -= side * (kind === 'kick' ? 1.5 : 0.7);
 }
 
 /** Someone from the traffic: the stick brings them down at once, a kick only the second time. */
@@ -71,9 +79,7 @@ function hitStranger(kind, side, way) {
   );
   if (!target) return;
   const { vehicle } = target;
-  game.trip.stats.kicks++;
-  sound.crash('bump', 0.5);
-  if (kind === 'kick') game.motion.leanRate -= side * 0.9;
+  strike(kind, side);
   vehicle.hurt = (vehicle.hurt || 0) + hurt;
   vehicle.shaken = 1.2;
   if (kind === 'stick' || vehicle.hurt >= 1)
@@ -133,9 +139,7 @@ function land({ kind, side }) {
   );
   if (!target) return hitStranger(kind, side, way);
   game.room.send({ t: 'hit', to: target.rider.id, kind, side: way });
-  game.trip.stats.kicks++;
-  sound.crash('bump', 0.5);
-  if (kind === 'kick') game.motion.leanRate -= side * 0.9; // the kick pushes you back too
+  strike(kind, side);
 }
 
 export function updateFight(dt) {

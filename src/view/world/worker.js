@@ -5,7 +5,7 @@ const CELLS = 32;
 self.onmessage = async ({ data: message }) => {
   if (message.t === 'init') {
     try {
-      world = new World(await loadData(message.route, message.base));
+      world = new World(await loadData(message.route, { base: message.base }));
       world.flat.set(message.flat);
       world.pad.set(message.pad);
       world.r.h.set(message.roadHeights);

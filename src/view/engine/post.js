@@ -77,6 +77,11 @@ class ScenePass extends Pass {
     this.pc = new THREE.Vector3();
     this.cut = true;
   }
+  setSamples(samples) {
+    if (this.rt.samples === samples) return;
+    this.rt.samples = samples;
+    this.rt.dispose();
+  }
   setSize(width, height) {
     this.rt.setSize(width, height);
     const quarter = [Math.max(2, width >> 2), Math.max(2, height >> 2)];

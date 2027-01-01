@@ -1,5 +1,6 @@
 // A flat tyre. You bring the bike to a stop yourself, then choose: your own kit, a mechanic or the recovery truck.
 // Each is a short film. Any key skips it. trip.flat is saved, so a flat tyre is still flat after a break
+import { PRICES, rupees } from '../model/prices.js';
 import * as THREE from 'three';
 import { HALF, clamp, lerp, smooth } from '../model/world.js';
 import { newMotion } from '../model/ride.js';
@@ -37,9 +38,9 @@ const HELP = {
   },
   mechanic: {
     name: 'Ustad ko phone karo',
-    note: () => 'Rs 600, aadha ghanta',
+    note: () => `${rupees(PRICES.mechanicCall)}, aadha ghanta`,
     hours: 0.5,
-    cost: 600,
+    cost: PRICES.mechanicCall,
     shots: [
       ['call', 3.2, 'Hello ustad? Tyre beth gaya hai, sarak pe khara hoon.'],
       ['arrive', 4.6, 'Ustad ji pohanch gaye.'],
@@ -51,9 +52,9 @@ const HELP = {
   },
   tow: {
     name: 'Tow truck bulao',
-    note: () => `Rs 2,500, seedha ${nextTown()?.name}`,
+    note: () => `${rupees(PRICES.tow)}, seedha ${nextTown()?.name}`,
     hours: 1.2,
-    cost: 2500,
+    cost: PRICES.tow,
     shots: [
       ['call', 3.2, 'Recovery? Bike utha ke le jao, agle sheher tak.'],
       ['truckComes', 5, 'Peeli batti nazar aa gayi.'],

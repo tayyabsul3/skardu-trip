@@ -12,8 +12,8 @@ export const BIKES = {
     tag: "The people's legend",
     top: 105,
     acc: 6.4,
-    tank: 9.5,
-    kml: 38,
+    tank: 9.2,
+    kml: 45,
     comfort: 0.75,
     color: '#a80f14',
   },
@@ -23,7 +23,7 @@ export const BIKES = {
     top: 78,
     acc: 4.8,
     tank: 8.5,
-    kml: 55,
+    kml: 60,
     comfort: 0.6,
     color: '#b3121b',
   },
@@ -33,13 +33,18 @@ export const BIKES = {
     top: 122,
     acc: 7.6,
     tank: 12,
-    kml: 33,
+    kml: 38,
     comfort: 1,
     color: '#15233f',
   },
 };
 const RACK = { y: 0.92, z: 0.87 };
 const STRIDE = 0.84; // metres the bike rolls back for a step with each foot
+const REAR_ARM = 0.6; // metres from the middle of the bike to each axle
+const FRONT_ARM = 0.62;
+/** Travel in metres, softly limited to `most` on the way up. */
+const springTravel = (wanted, most) =>
+  wanted > 0 ? most * (1 - Math.exp(-wanted / most)) : Math.max(wanted, -0.12);
 const vec = (x, y, z) => new THREE.Vector3(x, y, z);
 const mesh = (geometry, material, x = 0, y = 0, z = 0, turnX = 0, turnY = 0, turnZ = 0) => {
   const result = new THREE.Mesh(geometry, material);
@@ -101,7 +106,8 @@ export function makeBike(kind, tint, packed) {
     steer,
     rw: rearWheel,
     fw: frontWheel,
-    ax: axle,
+    slider,
+    forkWay,
     P: onBars,
     tank,
     lensM,
@@ -234,7 +240,8 @@ export function makeBike(kind, tint, packed) {
   const { rider, tails } = riderModel;
   mergeStatic(rearWheel);
   mergeStatic(frontWheel);
-  mergeStatic(steer, [frontWheel, ...riderModel.grips, ...dashboard.moving, ...mirrors]);
+  mergeStatic(slider, [frontWheel]);
+  mergeStatic(steer, [slider, ...riderModel.grips, ...dashboard.moving, ...mirrors], 0.004); // close to the rider's eyes
   mergeStatic(body, [rearWheel, rake, rider, load, pole]);
   mergeStatic(onRack);
   const flame = nitroFlame(exhaust);
@@ -323,14 +330,19 @@ export function makeBike(kind, tint, packed) {
       spin -= (state.wheelSpeed * dt) / 0.32;
       rearWheel.rotation.x = frontWheel.rotation.x = spin;
       steer.rotation.y = crash ? crash.side * 0.5 * smooth(0, 0.4, crash.time) : -state.steer * 0.5;
-      rearWheel.position.y = 0.32 - motion.heave - motion.pitch * 0.6;
-      frontWheel.position.y = axle.y - motion.heave + motion.pitch * 0.62;
+      // how far each wheel comes up into the bike. Near its end a spring gets hard, so the tyre never meets the mudguard
+      const rearTravel = springTravel(-motion.heave - motion.pitch * REAR_ARM, 0.065);
+      const frontTravel = springTravel(-motion.heave + motion.pitch * FRONT_ARM, 0.1);
+      const pitch = (frontTravel - rearTravel) / (FRONT_ARM + REAR_ARM);
+      const heave = -(rearTravel * FRONT_ARM + frontTravel * REAR_ARM) / (FRONT_ARM + REAR_ARM);
+      rearWheel.position.y = 0.32 + rearTravel;
+      slider.position.copy(forkWay).multiplyScalar(frontTravel);
       if (crash) lieDown(crash);
       else {
         const vibration =
           Math.sin(time * 61) * 0.0009 + Math.sin(time * 11 + 2) * 0.004 * clamp(state.wheelSpeed / 20);
-        body.rotation.set(-motion.pitch, 0, -lean);
-        body.position.y = vibration + motion.heave;
+        body.rotation.set(-pitch, 0, -lean);
+        body.position.y = vibration + heave;
       }
       // while falling the rider is no longer tied to the bike
       const parent = crash ? root : body;

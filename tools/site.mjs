@@ -6,3 +6,12 @@ import { build } from 'vite';
 process.env.VITE_FRIENDS_SITE ??= 'https://skardu-trip.onrender.com/';
 await build({ build: { outDir: 'dist-site/play', emptyOutDir: true } });
 cpSync('site', 'dist-site', { recursive: true });
+// the landing page counts its visitors with the same file as the game
+await build({
+  publicDir: false,
+  build: {
+    outDir: 'dist-site/count',
+    emptyOutDir: true,
+    rollupOptions: { input: 'src/analytics.js', output: { entryFileNames: 'analytics.js' } },
+  },
+});

@@ -1,5 +1,6 @@
 // Riding with friends: joining a room, and showing the other riders on the road, the map and the HUD
 import * as THREE from 'three';
+import { track } from '../analytics.js';
 import { clamp, lerp, wrapAngle } from '../model/world.js';
 import { makeBike } from '../view/vehicles/bike.js';
 import { buildVehicle } from '../view/vehicles/models.js';
@@ -77,6 +78,7 @@ export async function joinRoom(plan, create) {
     },
   });
   await room.join();
+  track(room.riders.size ? 'room joined' : 'room opened', { riders: room.riders.size + 1 });
   sessionStorage.setItem(TAB_KEY, plan.room);
   showCodeInAddress(plan.room);
   return room;

@@ -1,12 +1,15 @@
 // Starts the game: builds the world, then runs the frame loop
-import { endCutscene } from './view/ui/cutscene.js';
+import { track, trackLast } from './analytics.js';
+import { endLoading } from './view/ui/loading.js';
 import * as THREE from 'three';
 import { World, loadData, clamp, lerp, movedDistance, LANE } from './model/world.js';
 import { U, makeTextures, demTexture } from './view/engine/gfx.js';
+import { LOWER } from './view/engine/tier.js';
 import { Terrain } from './view/world/terrain.js';
 import { Road } from './view/world/road.js';
 import { Weather, Puffs } from './view/world/weather.js';
 import { Birds } from './view/world/birds.js';
+import { Crowd } from './view/world/crowd.js';
 import { Campsite, FuelHose } from './view/world/stopProps.js';
 import { TripMap } from './view/ui/map.js';
 import { makeBike, BIKES } from './view/vehicles/bike.js';
@@ -15,6 +18,7 @@ import { Traffic } from './controller/traffic.js';
 import { newMotion } from './model/ride.js';
 import { album, saves } from './model/save.js';
 import { SET } from './model/settings.js';
+import { START_CASH } from './model/prices.js';
 import { $, game, now, quality, query, setGame } from './model/state.js';
 import * as stage from './view/stage.js';
 import { render } from './view/render.js';
@@ -48,7 +52,7 @@ import { STORY } from './model/story.js';
 import { VIEWS } from './view/camera.js';
 
 const HUD_INTERVAL = 0.12;
-const MAP = 6; // 6: the real line at half its real length, one unit is two metres. Saves from older maps are moved along, see movedDistance()
+const MAP = 7; // 7: the real line at about a third of its real length, one unit is 2.9 metres. Saves from older maps are moved along, see movedDistance()
 
 // ---------- building a trip
 function newTrip(plan, bikeSpec) {
@@ -60,11 +64,11 @@ function newTrip(plan, bikeSpec) {
     hour: plan.hour,
     day: 1,
     month: plan.month,
-    fuel: bikeSpec.tank,
+    fuel: bikeSpec.tank * 0.7, // the first pump is not far
     warm: 1,
     hunger: 0.1,
     fatigue: 0.05,
-    cash: 25000,
+    cash: START_CASH,
     snacks: plan.pack.includes('snacks') ? 4 : 0,
     jerry: plan.pack.includes('jerry') ? 1 : 0,
     cups: plan.pack.includes('thermos') ? 3 : 0,
@@ -112,13 +116,15 @@ const NEAR_ENOUGH = 40; // pieces of ground still missing, all far away: they ar
 function buildSurroundings() {
   const { terrain, road, trip, here } = game;
   const started = performance.now();
+  let most = 130;
   return new Promise((resolve, reject) => {
     const step = () => {
       if (terrain.err) return reject(new Error(terrain.err));
       terrain.update(here);
       road.update(trip.s, 40);
       const left = terrain.ready < 3 ? 99 : (terrain.missing ?? 99);
-      showLoading('Raising the Karakoram…', 0.45 + 0.5 * clamp(1 - left / 130));
+      if (terrain.ready === 3) most = Math.max(most, left);
+      showLoading('Raising the Karakoram…', 0.45 + 0.5 * clamp(1 - left / most));
       const done = terrain.ready === 3 && left < NEAR_ENOUGH && terrain.frame > 30 && !road.job;
       if (done || performance.now() - started > 25000) resolve();
       else setTimeout(step, 12);
@@ -127,15 +133,7 @@ function buildSurroundings() {
   });
 }
 
-const FILM_TIME = 4200; // milliseconds: a new ride begins with at least this much of the film
-/** The world is built meanwhile. A key or a click skips the rest of it. */
-const filmIsSeen = (begun) =>
-  new Promise((resolve) => {
-    setTimeout(resolve, FILM_TIME - (performance.now() - begun));
-    for (const type of ['keydown', 'pointerdown']) addEventListener(type, resolve, { once: true });
-  });
-
-/** The first picture makes the graphics card prepare every material. That is done behind the film, not after it. */
+/** The first picture makes the graphics card prepare every material. That is done behind the loading screen. */
 async function warmUp() {
   const { renderer, scene, camera } = stage;
   const nextFrame = () => new Promise((resolve) => setTimeout(resolve, 20));
@@ -164,12 +162,14 @@ async function fetchAhead() {
 async function begin(plan, save, { asTitle = false, room = null } = {}) {
   const begun = performance.now();
   $('#plan').hidden = true;
-  showLoading('Unfolding the real map…', 0.12);
+  const unfold = (share) => showLoading('Unfolding the real map…', 0.06 + share * 0.28);
+  unfold(0);
   stage.sound.start();
-  const world = new World(await loadData(plan.route));
+  const world = new World(await loadData(plan.route, { progress: unfold }));
   showLoading('Growing deodar forests…', 0.35);
   await new Promise((resolve) => setTimeout(resolve, 30));
-  if (!U.uGround.value) makeTextures(stage.renderer.capabilities.getMaxAnisotropy());
+  if (!U.uGround.value)
+    makeTextures(SET.lite ? 2 : Math.min(8, stage.renderer.capabilities.getMaxAnisotropy()));
   demTexture(world);
   stage.resize();
 
@@ -200,6 +200,7 @@ async function begin(plan, save, { asTitle = false, room = null } = {}) {
     particles: new Puffs(scene),
     smoke: new Puffs(scene, 90),
     birds: new Birds(scene),
+    crowd: new Crowd(scene, world, road),
     contact: new ContactShadows(scene),
     campsite: new Campsite(scene, world),
     fuelHose: new FuelHose(scene, world),
@@ -251,13 +252,13 @@ async function begin(plan, save, { asTitle = false, room = null } = {}) {
   });
   drawProfile();
   world.at(game.trip.s, game.trip.d, game.here);
-  const isNew = !asTitle && !save && !query.has('km');
-  await Promise.all([buildSurroundings(), isNew && filmIsSeen(begun)]);
+  await buildSurroundings();
 
   stage.applySettings('all');
   stage.post.sp.cut = true;
   await warmUp();
-  endCutscene();
+  endLoading();
+  track('game loaded', { seconds: Math.round((performance.now() - begun) / 100) / 10 });
   if (asTitle) {
     fetchAhead();
     return menu.open('title');
@@ -278,6 +279,7 @@ function adaptResolution(frameTime) {
   pacing.frames = 0;
   const { average, trial } = pacing;
   const best = stage.fullPixelRatio();
+  const least = stage.leastPixelRatio();
   if (trial) {
     if (average > trial.average * 0.93) {
       quality.pixelRatio = trial.pixelRatio;
@@ -285,17 +287,35 @@ function adaptResolution(frameTime) {
       stage.resize();
     }
     pacing.trial = null;
-  } else if (average > 0.0215 && quality.pixelRatio > 0.8 && !pacing.fixed) {
+  } else if (average > 0.0215 && quality.pixelRatio > least * 1.02 && !pacing.fixed) {
     pacing.trial = { pixelRatio: quality.pixelRatio, average };
-    quality.pixelRatio = Math.max(0.8, quality.pixelRatio * (average > 0.03 ? 0.8 : 0.9));
+    quality.pixelRatio = Math.max(least, quality.pixelRatio * (average > 0.03 ? 0.75 : 0.88));
     pacing.frames = -40;
     stage.resize();
+  } else if (average > 0.0235 && !SET.picked && LOWER[SET.preset]) {
+    // fewer pixels were not enough: draw less
+    stage.usePreset(average > 0.036 ? 'low' : LOWER[SET.preset]);
+    stage.applySettings('preset');
+    Object.assign(pacing, { fixed: false, frames: -100, average: 0.018 });
+    toast('Graphics lowered so the ride stays smooth. Change it in Settings.');
   } else if (average < 0.0172 && quality.pixelRatio < best * 0.97 && ++pacing.calm > 6) {
     pacing.calm = 0;
     quality.pixelRatio = Math.min(best, quality.pixelRatio * 1.08);
     stage.resize();
   }
 }
+
+// how long and how far somebody rode, sent when they close the page
+addEventListener('pagehide', () => {
+  const { ride } = game || {};
+  if (!ride) return;
+  trackLast('ride ended', {
+    minutes: Math.round((now() - ride.since) / 6) / 10,
+    km: Math.max(0, Math.round(game.here.km - ride.from)),
+    reached: Math.round(game.here.km),
+    friends: !!game.room,
+  });
+});
 
 const SILENCE = { engine: false, throttle: 0, rpm: 1200, speed: 0, wind: 0, rain: 0, river: 0, gravel: 0 };
 const MAP_INTERVAL = 0.5;
@@ -373,7 +393,7 @@ const TITLE_SCENE = {
     warm: 1,
     hunger: 0.1,
     fatigue: 0,
-    cash: 25000,
+    cash: START_CASH,
     jerry: 0,
     cups: 3,
     snacks: 0,
@@ -433,5 +453,6 @@ async function start() {
   frame();
 }
 
-window.__game = testTools(advance);
+// not on the public sites, there it would be a ready-made cheat
+if (['localhost', '127.0.0.1'].includes(location.hostname)) window.__game = testTools(advance);
 start().catch(fail);

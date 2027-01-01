@@ -16,10 +16,11 @@ import { savesPanel, describe } from '../../model/save.js';
 
 const SETTINGS_ITEM = ['settings', 'Settings', 'Graphics, audio, controls and gameplay'];
 const CONTROLS_ITEM = ['controls', 'Controls', 'See and change every key'];
+const SONGS_ITEM = ['songs', 'My songs', 'Your own music on the radio'];
 const LOAD_ITEM = ['load', 'Load game', 'Autosave, slots and checkpoints'];
 
 const ABOUT = `
-  <p>The roads, rivers, lakes and towns are real. Distances match the real trip, and the 3D world is built at one fifth of true size.</p>
+  <p>The roads, rivers, lakes and towns are real. Kilometres match the real trip, and the 3D road is about a third as long.</p>
   <p>Roads and rivers: © OpenStreetMap contributors, routed with OSRM. Elevation: Terrain Tiles on AWS (SRTM and others).</p>
   <p>Your saves and settings stay in this browser.</p>`;
 const BACK_BUTTON = '<button data-act="back">Back</button>';
@@ -144,6 +145,7 @@ export class Menu {
     this.waitingForKey = null;
     if (isRoot) element.innerHTML = this.rootHtml(page);
     else if (page === 'settings') element.innerHTML = this.settingsHtml();
+    else if (page === 'songs') this.drawSongs();
     else if (page === 'about')
       element.innerHTML = `<header><h1>About</h1></header><div class="body one"><div class="txt">${ABOUT}</div></div><footer>${BACK_BUTTON}</footer>`;
     else {
@@ -174,6 +176,7 @@ export class Menu {
             ['new', 'New ride', 'Pick the season, road, bike and bags'],
             ['friends', 'Ride with friends', 'One road, one sky, one radio'],
             api.any() && LOAD_ITEM,
+            SONGS_ITEM,
             SETTINGS_ITEM,
             CONTROLS_ITEM,
             ['about', 'About', 'Where the map comes from'],
@@ -184,6 +187,7 @@ export class Menu {
             ['save', 'Save game', 'Three slots'],
             LOAD_ITEM,
             ['map', 'Trip map', 'Route and checkpoints'],
+            SONGS_ITEM,
             SETTINGS_ITEM,
             CONTROLS_ITEM,
             room && ['leaveRoom', 'Leave the room', 'Ride on alone'],
@@ -196,6 +200,36 @@ export class Menu {
       );
     const title = page === 'title' ? 'Pindi<br>to Skardu' : room ? 'Waiting' : 'Paused';
     return `<div class="left"><h1>${title}</h1><nav>${buttons.join('')}</nav></div>`;
+  }
+
+  // ---------- my songs
+  drawSongs(message = '') {
+    const { songs } = this.api;
+    songs.onChange(() => this.isOpen && this.page === 'songs' && this.draw());
+    const safe = (text) => text.replace(/[&<>"]/g, (sign) => `&#${sign.charCodeAt(0)};`);
+    const rows = songs
+      .list()
+      .map(
+        ({ id, title, on }) => `<div class="song ${on ? 'on' : ''}">
+          <button data-song="${id}"><b>${safe(title)}</b><span>${on ? 'Playing' : 'Play'}</span></button>
+          <button data-drop="${id}" aria-label="Remove ${safe(title)}">Remove</button></div>`,
+      )
+      .join('');
+    this.element.innerHTML = `<header><h1>My songs</h1></header>
+      <div class="body one songs">
+        <p>Choose sound or film files from this device. Of a film you only hear the sound. They stay in this browser and are not sent to anyone.</p>
+        <button class="add" data-act="addSongs">Add files</button>
+        <input type="file" accept="audio/*,video/*" multiple hidden>
+        <p role="status">${message}</p>
+        ${rows}
+      </div><footer>${BACK_BUTTON}</footer>`;
+    const picker = this.element.querySelector('input');
+    picker.onchange = async () => {
+      if (!picker.files.length) return;
+      this.element.querySelector('[role=status]').textContent = 'Adding…';
+      const result = await songs.add(picker.files);
+      if (this.isOpen && this.page === 'songs') this.drawSongs(result);
+    };
   }
 
   settingsHtml() {
@@ -224,6 +258,7 @@ export class Menu {
 
   change(id, value) {
     SET[id] = value;
+    if (id === 'preset') SET.picked = true;
     if (id === 'preset' && PRESET[value]) Object.assign(SET, PRESET[value]);
     else if (id in PRESET.high) SET.preset = 'custom';
     keep();
@@ -284,10 +319,14 @@ export class Menu {
       return this.draw();
     }
     if (act === 'back') return this.back();
+    if (act === 'addSongs') return this.element.querySelector('input[type=file]').click();
+    const { song, drop } = button.dataset;
+    if (song) return this.api.songs.play(+song);
+    if (drop) return this.api.songs.remove(+drop).then(() => this.draw());
     if (act === 'reset') return this.resetTab();
     if (go === 'settings') return this.openTab('Graphics');
     if (go === 'controls') return this.openTab('Controls');
-    if (['save', 'load', 'about'].includes(go)) return this.push(go);
+    if (['save', 'load', 'about', 'songs'].includes(go)) return this.push(go);
     if (go === 'invite')
       return this.api.invite().then((result) => (button.querySelector('span').textContent = result));
     if (go === 'leaveRoom') {

@@ -11,10 +11,10 @@ import { moveSolid } from './collide.js';
 import { say } from './chatter.js';
 
 /**
- * Speed into something (world units per second) above which you fall: about 60 km/h. Slower than that the
- * bike just stops. For railings this is only the sideways part of your speed.
+ * Speed into something (world units per second) above which you fall: about 46 km/h. Slower than that the bike just
+ * stops. For railings and things you only brush against this is the sideways part of your speed.
  */
-export const CRASH_SPEED = { wall: 12, vehicle: 23, obstacle: 23 };
+export const CRASH_SPEED = { wall: 12, vehicle: 18, obstacle: 18, brush: 13 };
 const LIE_STILL = 3.4; // seconds until the rider is standing again
 const SHOUT_AFTER = 1.1; // seconds until the driver you hit finds words
 /** Share of your speed the bike keeps sliding with. */

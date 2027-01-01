@@ -1,15 +1,17 @@
 // Traffic models: vans, buses, trucks, rickshaws and motorbikes, and the list of everything you meet on Pakistani roads.
 // Front is -z, the ground is y = 0, sizes are real metres.
 import * as THREE from 'three';
-import { patch, std, coat, canvasTex } from '../engine/gfx.js';
+import { patch, shading, std, coat, canvasTex } from '../engine/gfx.js';
 import { Kit } from '../engine/kit.js';
-import { extrude, poly } from './hard.js';
+import { extrude, poly, thin } from './hard.js';
 import { rng } from '../../model/world.js';
 import { buildBicycle } from './bicycle.js';
 import { CARS, buildCar } from './cars.js';
 import { seatedPerson, standingPerson } from './riders.js';
 import { CHROME, GLASS, IDENTITY, TRIM, bar, luggage, pick, plate, vwheel } from './parts.js';
 
+const FAR_AWAY = 75; // metres
+const FAR_CELL = 0.12;
 const mesh = (geometry, material, x = 0, y = 0, z = 0, turnX = 0, turnY = 0, turnZ = 0) => {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(x, y, z);
@@ -623,6 +625,25 @@ export const FLEET = [
   { model: 'hiace', speed: 13.5 },
 ];
 
+// From far away a vehicle is drawn with fewer triangles. Kept here and not in userData, because clone() copies
+// userData as text, and copies of a vehicle share its shapes
+const farOf = new WeakMap(); // geometry -> the simple one
+const nearOf = new WeakMap(); // and back
+function addFarShapes(group) {
+  for (const part of group.children)
+    if (part.isMesh && part.geometry.attributes.position.count > 600) {
+      const far = thin(part.geometry, FAR_CELL);
+      farOf.set(part.geometry, far);
+      nearOf.set(far, part.geometry);
+    }
+}
+export function showVehicleFrom({ group, dents }, metres) {
+  if (dents) return;
+  for (const part of group.children) {
+    const near = nearOf.get(part.geometry) || part.geometry;
+    if (part.isMesh) part.geometry = (metres > FAR_AWAY && farOf.get(near)) || near;
+  }
+}
 /** Returns { group, length, halfWidth, big, bike } */
 export function buildVehicle({ model, load }, seed, road) {
   const group = new THREE.Group();
@@ -641,7 +662,9 @@ export function buildVehicle({ model, load }, seed, road) {
   if (!shape.lamps.built && !shape.unlit) addLamps(kit, shape.lamps); // cars bring their own
   const { solid, glow, neon } = road.materials;
   const paints = { ...vmats(), n: neon };
+  if (shading.lite) kit.cell = 0.045;
   kit.build(group, solid, glow, paints);
+  addFarShapes(group);
   const add = (name, parts, visible) => {
     const people = new THREE.Group();
     Object.assign(people, { name, visible });

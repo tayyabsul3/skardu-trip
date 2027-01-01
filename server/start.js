@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { promisify } from 'node:util';
 import { gzip } from 'node:zlib';
 import { certificate } from './certificate.js';
+import { ROOM_PATH } from '../src/net/protocol.js';
 import { attachRooms } from './rooms.js';
 
 const PORT = +process.env.PORT || 8080;
@@ -27,6 +28,17 @@ const TYPES = {
   '.ogg': 'audio/ogg',
   '.wav': 'audio/wav',
   '.m4a': 'audio/mp4',
+};
+
+/** What browsers may do with the game. Which scripts may run is in the page itself, see vite.config.js. */
+const RULES = {
+  'X-Content-Type-Options': 'nosniff',
+  'X-Frame-Options': 'SAMEORIGIN', // no other website may show the game inside its own page
+  'Content-Security-Policy': "frame-ancestors 'self'",
+  'Referrer-Policy': 'strict-origin-when-cross-origin', // the room code in the address stays here
+  'Permissions-Policy': 'microphone=(self), camera=(), geolocation=(), payment=(), usb=()',
+  'Cross-Origin-Opener-Policy': 'same-origin',
+  ...(process.env.RENDER && { 'Strict-Transport-Security': 'max-age=31536000' }),
 };
 
 const SQUEEZED = ['.html', '.js', '.css', '.json', '.svg'];
@@ -56,9 +68,9 @@ async function findFile(url) {
 }
 
 const server = createServer(async (request, response) => {
-  if (!['GET', 'HEAD'].includes(request.method)) return response.writeHead(405).end();
+  if (!['GET', 'HEAD'].includes(request.method)) return response.writeHead(405, RULES).end();
   const found = await findFile(request.url);
-  if (!found) return response.writeHead(404).end('Not found');
+  if (!found) return response.writeHead(404, RULES).end('Not found');
   const { file, size, time } = found;
   const tag = `W/"${size.toString(36)}-${time.toString(36)}"`;
   const headers = {
@@ -67,7 +79,7 @@ const server = createServer(async (request, response) => {
     Vary: 'Accept-Encoding',
     // built files carry a hash in their name, so only those may be kept for long
     'Cache-Control': file.includes(`${sep}assets${sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
-    'X-Content-Type-Options': 'nosniff',
+    ...RULES,
   };
   if (request.headers['if-none-match'] === tag) return response.writeHead(304, headers).end();
   if (SQUEEZED.includes(extname(file)) && /\bgzip\b/.test(request.headers['accept-encoding'])) {
@@ -105,5 +117,9 @@ if (HTTPS_PORT) {
   );
 }
 
+// nothing else here speaks over sockets
+server.on('upgrade', (request, socket) => {
+  if (request.url.split('?')[0] !== ROOM_PATH) socket.destroy();
+});
 attachRooms(server, process.env.RENDER ? undefined : wifiUrls); // online the page address is the link
 server.listen(PORT, process.env.HOST, () => console.log(`Skardu Trip on http://localhost:${PORT}`));

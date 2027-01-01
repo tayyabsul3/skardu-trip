@@ -1,10 +1,41 @@
 // Player settings: one flat object kept in this browser, plus the rebindable control map
 import { TEST } from './save.js';
 const STORAGE_KEY = TEST + 'skardu-settings-v1';
+/** lite: simpler surfaces, fewer details and no smoothed edges, for computers without a real graphics card. */
 export const PRESET = {
-  low: { res: 0.7, detail: 0.8, veg: 550, shadows: 1024, refl: 'off', bloom: 60, rays: false, blur: 0 },
-  medium: { res: 0.85, detail: 1.0, veg: 800, shadows: 2048, refl: 'low', bloom: 100, rays: true, blur: 60 },
-  high: { res: 1, detail: 1.25, veg: 1050, shadows: 2048, refl: 'high', bloom: 100, rays: true, blur: 80 },
+  low: {
+    res: 0.62,
+    detail: 0.8,
+    veg: 450,
+    shadows: 1024,
+    refl: 'off',
+    bloom: 0,
+    rays: false,
+    blur: 0,
+    lite: true,
+  },
+  medium: {
+    res: 0.85,
+    detail: 1.0,
+    veg: 800,
+    shadows: 2048,
+    refl: 'low',
+    bloom: 100,
+    rays: true,
+    blur: 60,
+    lite: false,
+  },
+  high: {
+    res: 1,
+    detail: 1.25,
+    veg: 1050,
+    shadows: 2048,
+    refl: 'high',
+    bloom: 100,
+    rays: true,
+    blur: 80,
+    lite: false,
+  },
   ultra: {
     res: 1.3,
     detail: 1.6,
@@ -14,6 +45,7 @@ export const PRESET = {
     bloom: 110,
     rays: true,
     blur: 100,
+    lite: false,
   },
 };
 export const ACTIONS = {
@@ -34,6 +66,7 @@ export const ACTIONS = {
   horn: ['Horn', 'KeyH'],
   mic: ['Microphone on / off (with friends)', 'KeyT'],
   radio: ['Next radio station', 'KeyN'],
+  song: ['Next song of your own', 'KeyJ'],
   wheel: ['Quick wheel (hold)', 'KeyZ'],
   rope: ['Tie or untie the tow rope to a friend', 'KeyY'],
   view: ['Next camera', 'KeyV'],
@@ -49,6 +82,7 @@ const DEFAULTS = {
   preset: 'high',
   ...PRESET.high,
   auto: true,
+  picked: false, // the rider chose the quality
   grain: 50,
   fov: 60,
   bright: 100,
@@ -63,6 +97,7 @@ const DEFAULTS = {
   friends: 100,
   phone: true,
   station: 0,
+  ownSongs: false, // the radio plays the rider's own files, see controller/radio.js
   fight: true,
   bgmute: true,
   steer: 100,
@@ -96,6 +131,7 @@ export const SET = {
     }
   })(),
 };
+if (PRESET[SET.preset]) Object.assign(SET, PRESET[SET.preset]); // presets change between versions
 // older versions could help with the steering
 if (SET.steering !== 'real') SET.steering = 'direct';
 delete SET.helpChosen;
@@ -105,6 +141,8 @@ if (!SET.manualFirst) Object.assign(SET, { gears: 'manual', manualFirst: true })
 // older versions had a single mute switch
 if (SET.muted) SET.musicOn = SET.effectsOn = false;
 delete SET.muted;
+// older versions had seven cameras, number 5 looked through the rider's eyes
+if (!SET.twoCameras) Object.assign(SET, { view: SET.view === 5 ? 1 : 0, twoCameras: true });
 export const keep = () => {
   try {
     localStorage.setItem(STORAGE_KEY, JSON.stringify(SET));
@@ -168,7 +206,13 @@ export const TABS = {
       [0.5, 1.5, 0.05, (value) => percent(Math.round(value * 100))],
       'Sharpness of the picture. The biggest effect on speed.',
     ],
-    ['auto', 'Automatic resolution', 'tog', 0, 'Lowers the resolution by itself when the frame rate drops.'],
+    [
+      'auto',
+      'Automatic quality',
+      'tog',
+      0,
+      'Lowers the resolution by itself when the frame rate drops, and the preset unless you chose one.',
+    ],
     [
       'detail',
       'Mountain detail',
@@ -216,7 +260,7 @@ export const TABS = {
       'Radio',
       'tog',
       0,
-      'Three quiet stations. In a room everyone hears the same one at the same moment.',
+      'Three quiet stations and your own songs. In a room everyone hears the same station at the same moment.',
     ],
     ['effectsOn', 'Sound effects', 'tog', 0, 'Engine, wind, rain, river, birds, horns and menu sounds.'],
     ['master', 'Master volume', 'rng', [0, 100, 5, percent], 'Everything at once.'],

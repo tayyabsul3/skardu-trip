@@ -52,22 +52,65 @@ export const fbm = (x, y, octaves = 4) => {
   return sum;
 };
 
-export async function loadData(route, base = './data/') {
-  const load = async (file) => {
-    const response = await fetch(base + file);
-    if (!response.ok) throw new Error(file + ' ' + response.status);
-    return response;
-  };
+const TRIES = 4; // a file that does not arrive is asked for again, with a longer wait each time
+async function download(address, heard) {
+  for (let turn = 1; ; turn++)
+    try {
+      const response = await fetch(address);
+      if (!response.ok) throw new Error(`${address} ${response.status}`);
+      if (!response.body?.getReader) return await response.arrayBuffer();
+      const reader = response.body.getReader();
+      const pieces = [];
+      let size = 0;
+      for (let part = await reader.read(); !part.done; part = await reader.read()) {
+        pieces.push(part.value);
+        size += part.value.length;
+        heard(size);
+      }
+      const whole = new Uint8Array(size);
+      let at = 0;
+      for (const piece of pieces) {
+        whole.set(piece, at);
+        at += piece.length;
+      }
+      return whole.buffer;
+    } catch (error) {
+      if (turn === TRIES) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 700 * turn));
+    }
+}
+
+/** Older Safari cannot unpack by itself. */
+async function unpack(packed) {
+  if (typeof DecompressionStream !== 'undefined')
+    return new Uint8Array(
+      await new Response(
+        new Blob([packed]).stream().pipeThrough(new DecompressionStream('gzip')),
+      ).arrayBuffer(),
+    );
+  const { gunzipSync } = await import('three/examples/jsm/libs/fflate.module.js');
+  return gunzipSync(packed);
+}
+
+/** Bytes of each file, to know how far the download is. They need not be exact. */
+const SIZES = { world: 700e3, route: 1e6, dem: 3.5e6 };
+/** progress: called with the share that has arrived, 0 to 1. */
+export async function loadData(route, { base = './data/', progress = () => {} } = {}) {
+  const sizes = {};
+  const load = (name, file) =>
+    download(base + file, (size) => {
+      sizes[name] = Math.min(size, SIZES[name]);
+      const all = SIZES.world + SIZES.route + SIZES.dem;
+      progress(Object.values(sizes).reduce((sum, value) => sum + value, 0) / all);
+    });
+  const text = (buffer) => JSON.parse(new TextDecoder().decode(buffer));
   const [w, r, d] = await Promise.all([
-    load('world.json').then((response) => response.json()),
-    load(route + '.json').then((response) => response.json()),
-    load('dem.bin').then((response) => response.arrayBuffer()),
+    load('world', 'world.json').then(text),
+    load('route', route + '.json').then(text),
+    load('dem', 'dem.bin'),
   ]);
   let bytes = new Uint8Array(d);
-  if (bytes[0] === 0x1f && bytes[1] === 0x8b)
-    bytes = new Uint8Array(
-      await new Response(new Blob([d]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer(),
-    );
+  if (bytes[0] === 0x1f && bytes[1] === 0x8b) bytes = await unpack(bytes);
   const count = w.W * w.H;
   const dem = new Uint16Array(count);
   for (let y = 0, i = 0; y < w.H; y++)
@@ -80,8 +123,8 @@ export async function loadData(route, base = './data/') {
 }
 
 /** The map before tools/route.mjs is 1:10. The game is this many times larger: 10 would be
- * as long as the real road, 5 is half of that, about three hours to Skardu. */
-export const STRETCH = 5;
+ * as long as the real road, 3.5 is about a third of that: two and a half hours to Skardu. */
+export const STRETCH = 3.5;
 
 /** Where each town was on map 3, in points along the road. */
 const OLD_TOWNS = {
@@ -227,12 +270,60 @@ const MAP_5_TOWNS = {
   },
 };
 
-const LATER_TOWNS = { 4: MAP_4_TOWNS, 5: MAP_5_TOWNS };
+const MAP_6_TOWNS = {
+  babusar: {
+    Pindi: 252,
+    'Qasim Base': 637,
+    Saddar: 876,
+    Tarnol: 1877,
+    Taxila: 2741,
+    'Hasan Abdal': 3603,
+    Haripur: 5830,
+    Havelian: 7264,
+    Abbottabad: 8183,
+    Mansehra: 9589,
+    Balakot: 11767,
+    Kaghan: 15170,
+    Naran: 16566,
+    'Lulusar Lake': 19515,
+    'Babusar Top': 20349,
+    Chilas: 22421,
+    'Raikot Bridge': 25443,
+    Jaglot: 27196,
+    Astak: 32782,
+    Kachura: 35986,
+    Skardu: 37787,
+  },
+  kkh: {
+    Pindi: 252,
+    'Qasim Base': 637,
+    Saddar: 876,
+    Tarnol: 1877,
+    Taxila: 2741,
+    'Hasan Abdal': 3587,
+    Haripur: 5830,
+    Havelian: 7259,
+    Abbottabad: 8173,
+    Mansehra: 9601,
+    Battagram: 13455,
+    Besham: 16509,
+    Dasu: 21014,
+    Chilas: 28801,
+    'Raikot Bridge': 32145,
+    Jaglot: 33891,
+    Astak: 39456,
+    Kachura: 42655,
+    Skardu: 44456,
+  },
+};
+
+const LATER_TOWNS = { 4: MAP_4_TOWNS, 5: MAP_5_TOWNS, 6: MAP_6_TOWNS };
 
 /**
  * Where a distance saved on an older map is now: at the same share of the way between two towns.
  * Map 1 began in Saddar at 1:10. Map 2 began where the trip starts now, map 3 had the real turns up to Hasan Abdal, map 4
- * had them everywhere, map 5 was twice as long.
+ * had them everywhere, map 5 was twice as long as
+ * map 6, and since map 7 the ride is a third shorter again.
  */
 export function movedDistance(world, s, map) {
   const END = 1504; // where the real turns ended on map 3

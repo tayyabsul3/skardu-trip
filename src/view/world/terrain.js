@@ -17,6 +17,11 @@ export function groundMaterial() {
     fPars: /* glsl */ `
     varying vec4 vA; varying vec3 vL; varying vec3 vWN; precision highp sampler2DArray; uniform sampler2DArray uGround, uGroundN; vec3 gN; float gR;
     vec4 G(vec2 p, float l){ return texture(uGround, vec3(p, l)); }
+    #ifdef LITE
+    const bool FULL = false;
+    #else
+    const bool FULL = true;
+    #endif
     vec3 Nm(vec2 p, float l){ return texture(uGroundN, vec3(p, l)).xyz * 2. - 1.; }`,
     frag: {
       map_fragment: /* glsl */ `
@@ -27,8 +32,10 @@ export function groundMaterial() {
         vec4 g1 = G(vL.xz / 6., 0.), g2 = G(vL.xz / 32., 0.), s1 = G(vL.xz / 2.4, 1.), s2 = G(vL.xz / 16., 1.);
         vec3 bl = pow(abs(n), vec3(5.)); bl /= bl.x + bl.y + bl.z; float ry = vWP.y;
         vec2 px = vec2(vL.z, ry), pz = vec2(vL.x, ry);
-        vec4 r1 = G(px / 12., 2.) * bl.x + G(pz / 12., 2.) * bl.z + G(vL.xz / 12., 2.) * bl.y;
-        vec4 r2 = G(px / 96., 2.) * bl.x + G(pz / 96., 2.) * bl.z + G(vL.xz / 96., 2.) * bl.y;
+        vec2 steep = bl.x > bl.z ? px : pz; if (!FULL) bl = bl.x > bl.z ? vec3(1., 0., 0.) : vec3(0., 0., 1.); // one side instead of three
+        vec4 r1, r2;
+        if (FULL) { r1 = G(px / 12., 2.) * bl.x + G(pz / 12., 2.) * bl.z + G(vL.xz / 12., 2.) * bl.y; r2 = G(px / 96., 2.) * bl.x + G(pz / 96., 2.) * bl.z + G(vL.xz / 96., 2.) * bl.y; }
+        else { r1 = G(steep / 12., 2.); r2 = G(steep / 96., 2.); }
         // --- palette: humid Kaghan greens -> alpine meadow -> Karakoram desert
         float hi = smoothstep(2300., 3600., el);
         vec3 grass = mix(vec3(.085,.12,.036), vec3(.135,.155,.058), nz.r); grass = mix(grass, vec3(.165,.165,.075), hi * .75);
@@ -65,9 +72,11 @@ export function groundMaterial() {
         // --- normals
         vec3 a = mix(Nm(vL.xz / 6., 0.), Nm(vL.xz / 2.4, 1.), max(kS, max(vA.y, shore))), b = Nm(vL.xz / 32., 2.) * .7;
         vec3 gn = vec3(a.x * nearF + b.x * .8, 0., a.y * nearF + b.y * .8);
+        if (!FULL) { vec3 far = Nm(steep / 96., 2.) * 1.5; gN = normalize(n + mix(gn * .75, (bl.x > .5 ? vec3(0., far.y, far.x) : vec3(far.x, far.y, 0.)) * .95, kR) * (1. - sn * .75)); }
+        else {
         vec3 x1 = Nm(px / 12., 2.), z1 = Nm(pz / 12., 2.), x2 = Nm(px / 96., 2.), z2 = Nm(pz / 96., 2.);
         vec3 rn = (vec3(0., x1.y, x1.x) * nearF + vec3(0., x2.y, x2.x) * 1.5) * bl.x + (vec3(z1.x, z1.y, 0.) * nearF + vec3(z2.x, z2.y, 0.) * 1.5) * bl.z;
-        gN = normalize(n + mix(gn * .75, rn * .95, kR) * (1. - sn * .75)); }`,
+        gN = normalize(n + mix(gn * .75, rn * .95, kR) * (1. - sn * .75)); } }`,
       roughnessmap_fragment: 'roughnessFactor = gR;',
       normal_fragment_maps: 'normal = normalize((viewMatrix * vec4(gN, 0.)).xyz);',
     },
@@ -281,6 +290,8 @@ export class Terrain {
       const worker = new TerrainWorker();
       worker.load = 0;
       worker.onmessage = ({ data }) => this.msg(worker, data);
+      worker.onerror = (event) =>
+        (this.err ||= event.message || 'A part of the game could not be downloaded.');
       worker.postMessage({
         t: 'init',
         route,
@@ -482,7 +493,7 @@ export class Terrain {
   }
   rebuildScatter(x, z) {
     const counts = this.inst.map(() => [0, 0]);
-    const near = 150;
+    const near = this.q.lite ? 65 : 150;
     const nearSquared = near * near;
     const view = this.vw;
     for (const cell of this.cells.values()) {

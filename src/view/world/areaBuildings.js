@@ -66,8 +66,12 @@ function board({ kit, base, R, boards }, width, height, x, y, z, turnY = 0, whic
 }
 
 /** Half a disc standing up, for the head of an arch. */
-const archHead = (radius, thick) =>
-  new THREE.CylinderGeometry(radius, radius, thick, 12, 1, false, PI / 2, PI).rotateX(PI / 2);
+function archHead(radius, thick) {
+  const geometry = new THREE.CylinderGeometry(radius, radius, thick, 12, 1, false, PI / 2, PI);
+  const [rim, front] = geometry.groups;
+  geometry.setIndex([...geometry.index.array.slice(0, rim.count + front.count)]); // its back is against the wall
+  return geometry.rotateX(PI / 2);
+}
 
 function archWindow(kit, base, x, y, z, width, height, frame, pane = '#2d3438') {
   const straight = height - width / 2;

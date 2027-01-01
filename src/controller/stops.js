@@ -1,6 +1,8 @@
-// Petrol stations, dhabas, towns, viewpoints and the tent: what you can do there
+// Petrol stations, dhabas, towns, shops, viewpoints and the tent: what you can do there
 import { clamp } from '../model/world.js';
-import { PRICE } from '../view/world/pump.js';
+import { PRICES, rupees } from '../model/prices.js';
+import { endMiniGame, isPlaying, playMiniGame } from './miniGames.js';
+import { track } from '../analytics.js';
 import { newMotion } from '../model/ride.js';
 import { $, game, packed } from '../model/state.js';
 import { sound } from '../view/stage.js';
@@ -11,9 +13,8 @@ import { awakeFriends } from './together.js';
 import { showPostcard, togglePhotoMode } from './photo.js';
 import { playAction } from './gestures.js';
 import { giveStamp } from './journal.js';
+import { formatDistance } from '../view/ui/hud.js';
 import { standStill, startLeaving } from './parking.js';
-
-const rupees = (amount) => `Rs ${Math.round(amount).toLocaleString()}`;
 
 /** warm, food and rest are how much each meter improves. `gesture` is the rider's animation. */
 const SERVICES = {
@@ -76,6 +77,80 @@ const SERVICES = {
       return 'Hawa poori, chain saaf. 220 km tak puncture kam honge.';
     },
   },
+  water: { food: 0.03, rest: 0.1, gesture: 'snack', message: 'Thanda ORS. Garmi utar gayi.' },
+  lunchBox: {
+    food: 0.35,
+    rest: 0.05,
+    hours: 0.1,
+    gesture: 'snack',
+    message: 'Chips, cake aur juice. Safar ka khana.',
+  },
+  juice: { food: 0.14, rest: 0.14, hours: 0.1, gesture: 'snack', message: 'Taza juice, baraf ke baghair.' },
+  fruit: {
+    food: 0.1,
+    gesture: 'snack',
+    after(trip) {
+      trip.snacks += 2;
+      return 'Aik kilo taza phal. Do hisse jeb mein.';
+    },
+  },
+  naanChanay: {
+    warm: 0.2,
+    food: 0.6,
+    hours: 0.3,
+    gesture: 'snack',
+    message: 'Garam naan, chanay upar se makhan.',
+  },
+  kebab: {
+    warm: 0.3,
+    food: 0.85,
+    rest: 0.05,
+    hours: 0.5,
+    gesture: 'snack',
+    message: 'Seekh kebab seedha koyle se.',
+  },
+  shave: { rest: 0.2, hours: 0.3, message: 'Shave fresh. Ab ghar wale pehchan lenge.' },
+  bath: { warm: 0.6, rest: 0.1, hours: 0.3, message: 'Garam pani! Haddiyan tak garam ho gayin.' },
+  patch: {
+    hours: 0.3,
+    after(trip) {
+      trip.flat = false;
+      return 'Puncture lag gaya. Keel yaadgar rakh lo.';
+    },
+  },
+  tuning: {
+    hours: 0.5,
+    after(trip) {
+      trip.tuned = 180;
+      return 'Carburettor saaf, tappet set. 180 km tak pickup zyada.';
+    },
+  },
+  shawl: {
+    warm: 0.2,
+    after(trip) {
+      trip.shawl = true;
+      return 'Asli oon ki shaal. Ab thand kam lagegi.';
+    },
+  },
+  gloves: {
+    warm: 0.1,
+    after(trip) {
+      trip.gloves = true;
+      return 'Ooni dastane, handle par ungliyan garam.';
+    },
+  },
+  raincoat: {
+    after() {
+      game.plan.pack.push('raincoat');
+      return 'Raincoat le liya. Ab baarish aane do.';
+    },
+  },
+  medicine: {
+    after() {
+      game.plan.pack.push('meds');
+      return 'Oonchai ki goliyan. Babusar ab aasaan.';
+    },
+  },
   nap: {
     warm: 0.1,
     food: -0.05,
@@ -85,11 +160,31 @@ const SERVICES = {
   },
 };
 
+/** You stopped close by: the bike is pushed the last steps to the pump or the door. */
+export function arriveAt(stop) {
+  const { trip, motion } = game;
+  const { park } = stop;
+  trip.v = 0;
+  const isThere = !park || (Math.abs(trip.s - park.s) < 3.5 && Math.abs(trip.d - park.d) < 2.2);
+  if (isThere || stop === game.road.stops.at(-1)) return openStop(stop);
+  if (game.arriving) return;
+  game.arriving = true;
+  fadeThrough(() => {
+    game.arriving = false;
+    if (game.mode !== 'ride' || game.crash) return;
+    Object.assign(trip, { s: park.s, d: park.d, v: 0 });
+    Object.assign(motion, newMotion());
+    game.cameraCut = true;
+    openStop(stop);
+  });
+}
+
 export function openStop(stop, isCamp = false) {
   game.mode = 'stop';
   game.stop = stop;
   game.filling = null;
   standStill();
+  if (stop.name === 'Skardu') track('trip finished', { days: game.trip.day });
   if (stop.name === 'Skardu') return void setTimeout(showPostcard, 6500);
 
   if (!isCamp && STORY[stop.name] && !game.trip.seen.includes(stop.name)) {
@@ -97,9 +192,10 @@ export function openStop(stop, isCamp = false) {
     checkpoint(stop.name);
   }
   if (stop.type === 'fuel') game.stopMessage = 'Button dabaye rakhein, bhai petrol daal dega.';
+  else if (stop.type === 'shop') game.stopMessage = GREETINGS[stop.kind];
   else if (isCamp) game.stopMessage = 'Tent lag gaya. Raat ko bas hawa aur darya ki awaaz.';
   else game.stopMessage = STORY[stop.name] || 'Chai charhi hui hai. Charpai khali hai, aa jayein.';
-  if (!isCamp) giveStamp(stop.name);
+  if (!isCamp && stop.type !== 'shop') giveStamp(stop.name);
   drawStopPanel();
   autosave();
 }
@@ -115,37 +211,190 @@ const untilEvening = (price) => {
 /** Rows of [action, label, price, disabled]. */
 function choicesFor(stop) {
   const { trip } = game;
-  const choices = [];
-  if (stop.type === 'fuel') {
-    choices.push(['snackbox', 'Biscuits and cola', 180], ['nuts', 'Dry fruit bag, 3 snacks', 450]);
-    if (packed('jerry'))
-      choices.push([
-        'jerry',
-        trip.jerry ? 'Jerry can is full' : 'Fill the jerry can, 5 L',
-        5 * PRICE,
-        trip.jerry,
-      ]);
-    const fresh = trip.care > 0;
-    choices.push([
-      'service',
-      fresh ? 'Tyres and chain are fresh' : 'Tyre pressure and chain oil',
-      300,
-      fresh,
-    ]);
-  }
-  if (stop.type === 'town' || stop.type === 'dhaba')
-    choices.push(
-      ['chai', 'Doodh patti chai', 80],
-      ['paratha', 'Anda paratha', 220],
-      ['food', 'Karahi and naan', 650],
-    );
-  if (stop.type === 'view')
-    choices.push(['chai', 'Chai from the stall', 120], ['pakora', 'Hot pakoras', 200]);
-  if (stop.type === 'town') choices.push(['sleep', 'Hotel until 6 am', 3500], ...untilEvening(2000));
-  if (stop.type === 'camp') choices.push(['sleep', 'Sleep until 6 am', 0], ...untilEvening(0));
-  if (stop.type === 'dhaba') choices.push(['nap', 'Rest one hour', 0]);
+  const choices = SHELVES[stop.type === 'shop' ? stop.kind : stop.type]?.(trip, stop) || [];
   choices.push(['photo', 'Take photos', 0]);
-  return choices;
+  const { deal } = stop;
+  return choices.map(([action, label, price, disabled]) => [
+    action,
+    label,
+    deal?.day === trip.day ? Math.round((price * (1 - deal.off)) / 10) * 10 : price,
+    disabled,
+  ]);
+}
+
+const meals = [
+  ['chai', 'Doodh patti chai', PRICES.chai],
+  ['paratha', 'Anda paratha', PRICES.paratha],
+  ['food', 'Karahi and naan', PRICES.karahi],
+];
+const bargain = (trip, stop) => [
+  [
+    'bargain',
+    stop.deal?.day === trip.day ? 'Price is settled' : 'Bargain for a lower price',
+    0,
+    stop.deal?.day === trip.day,
+  ],
+];
+const serviceRow = (trip) => [
+  'service',
+  trip.care > 0 ? 'Tyres and chain are fresh' : 'Oil the chain, check everything',
+  PRICES.service,
+  trip.care > 0,
+];
+const SHELVES = {
+  fuel: (trip) => [
+    ['snackbox', 'Biscuits and cola', PRICES.biscuits],
+    ['nuts', 'Dry fruit bag, 3 snacks', PRICES.dryFruit],
+    ...(packed('jerry')
+      ? [
+          [
+            'jerry',
+            trip.jerry ? 'Jerry can is full' : 'Fill the jerry can, 5 L',
+            5 * PRICES.petrol,
+            trip.jerry,
+          ],
+        ]
+      : []),
+    serviceRow(trip),
+  ],
+  town: () => [...meals, ['sleep', 'Hotel until 6 am', PRICES.hotel], ...untilEvening(PRICES.dayRoom)],
+  dhaba: () => [...meals, ['nap', 'Rest one hour', 0]],
+  view: () => [
+    ['chai', 'Chai from the stall', PRICES.stallChai],
+    ['pakora', 'Hot pakoras', PRICES.pakora],
+  ],
+  camp: () => [['sleep', 'Sleep until 6 am', 0], ...untilEvening(0)],
+  // ---------- shops, see model/shops.js
+  workshop: (trip) => [
+    ...(trip.flat ? [['patch', 'Mend the puncture', PRICES.patch]] : []),
+    ['air', trip.care > 0 ? 'Tyre pressure is right' : 'Pump the tyres yourself', PRICES.air, trip.care > 0],
+    serviceRow(trip),
+    [
+      'tuning',
+      trip.tuned > 0 ? 'Engine is tuned' : 'Tune the engine, more pull',
+      PRICES.tuning,
+      trip.tuned > 0,
+    ],
+  ],
+  store: (trip, stop) => [
+    ...bargain(trip, stop),
+    ['water', 'Cold water and ORS', PRICES.water],
+    ['lunchBox', 'Crisps, cake and juice', PRICES.lunchBox],
+    ['nuts', 'Dry fruit bag, 3 snacks', PRICES.dryFruit],
+    ...(packed('raincoat') ? [] : [['raincoat', 'Raincoat', PRICES.raincoat]]),
+    ...(packed('meds') ? [] : [['medicine', 'Altitude tablets', PRICES.medicine]]),
+  ],
+  fruit: (trip, stop) => [
+    ...bargain(trip, stop),
+    ['fruit', stop.el > COOL ? 'A kilo of apricots' : 'A kilo of kinnow', PRICES.fruit],
+    ['juice', 'Fresh juice', PRICES.juice],
+  ],
+  tandoor: () => [
+    ['naanChanay', 'Naan and chanay', PRICES.naanChanay],
+    ['kebab', 'Seekh kebab and naan', PRICES.kebab],
+    ['pour', 'Pour your own chai', PRICES.chai],
+  ],
+  barber: () => [
+    ['shave', 'Shave and haircut', PRICES.shave],
+    ['massage', 'Head massage', PRICES.massage],
+    ['bath', 'Hot bath', PRICES.bath],
+  ],
+  wool: (trip, stop) => [
+    ...bargain(trip, stop),
+    ['shawl', trip.shawl ? 'You wear a shawl' : 'Woollen shawl, much warmer', PRICES.shawl, trip.shawl],
+    ['gloves', trip.gloves ? 'You wear warm gloves' : 'Woollen gloves', PRICES.gloves, trip.gloves],
+  ],
+};
+const COOL = 1500; // metres above the sea
+const GREETINGS = {
+  workshop: 'Ustad: "Aao jani, bike ko dekhte hain."',
+  store: '"Sab kuch milega. Daam pe baat ho sakti hai."',
+  fruit: '"Meetha na ho to paise wapis."',
+  tandoor: '"Naan abhi abhi nikla hai."',
+  barber: '"Baitho sir, safar ki thakan utaar dete hain."',
+  wool: '"Aagay thand hai. Haath laga ke dekho, asli oon hai."',
+};
+
+/** Small games: what you win depends on how well you did. result: 2 very well, 1 nearly, 0 missed. */
+const GAMES = {
+  bargain: {
+    title: 'Bhaao taav',
+    hint: 'Stop the needle in the green when the shopkeeper is in a good mood.',
+    button: 'Last price, bhai!',
+    good: [0.58, 0.74],
+    sweep: 3.1,
+    won(result, { stop, trip }) {
+      stop.deal = { day: trip.day, off: [0, 0.12, 0.3][result] };
+      return [
+        'Shopkeeper: "Fixed price, bhai." Koi baat nahi.',
+        'Thora kam kar diya. 12% ki bachat.',
+        'Wah! 30% kam. "Aap to apne hi bande ho."',
+      ][result];
+    },
+  },
+  pour: {
+    title: 'Chai ki dhaar',
+    hint: 'Keep pressing to pour. Stop in the green: full, but not over.',
+    button: 'Pour',
+    good: [0.74, 0.88],
+    push: 0.13,
+    sink: 0.05,
+    stop: 'That is enough',
+    won(result, { trip }) {
+      trip.stats.chai++;
+      trip.warm = clamp(trip.warm + 0.3 + result * 0.15);
+      trip.fatigue = clamp(trip.fatigue - 0.1 - result * 0.08);
+      sound.pourChai();
+      playAction('chai');
+      return [
+        'Aadhi chai zameen ne pi li.',
+        'Achi thi. Agli baar aur jhaag.',
+        'Perfect dhaar, oopar tak jhaag!',
+      ][result];
+    },
+  },
+  air: {
+    title: 'Hawa bharo',
+    hint: 'Press to pump, the tyre leaks a little. Stop in the green: 28 to 32 psi.',
+    button: 'Pump',
+    good: [0.62, 0.76],
+    push: 0.11,
+    sink: 0.07,
+    stop: 'Pressure is right',
+    won(result, { trip }) {
+      if (result) trip.care = [0, 90, 220][result];
+      return [
+        'Ustad: "Ye kya kiya?" Hawa abhi bhi ghalat hai.',
+        'Theek hai. 90 km tak puncture kam honge.',
+        'Bilkul sahi pressure. 220 km tak befikar.',
+      ][result];
+    },
+  },
+  massage: {
+    title: 'Champi',
+    hint: 'Stop the needle in the green, right on the tired spot.',
+    button: 'There!',
+    good: [0.4, 0.56],
+    sweep: 2.5,
+    won(result, { trip }) {
+      trip.fatigue = clamp(trip.fatigue - 0.25 - result * 0.12);
+      return ['Aaah... thora idhar, bhai.', 'Sar halka ho gaya.', 'Seedha us jagah! Neend hi urr gayi.'][
+        result
+      ];
+    },
+  },
+};
+function startGame(name) {
+  const { won, ...texts } = GAMES[name];
+  playMiniGame({
+    ...texts,
+    done(result) {
+      if (game.mode !== 'stop') return;
+      game.stopMessage = won(result, game);
+      drawStopPanel();
+      autosave();
+    },
+  });
 }
 
 const PUMP_PANEL = `
@@ -154,10 +403,12 @@ const PUMP_PANEL = `
     <div><span>Rupees</span><b id="rs"></b></div>
     <div><i id="tk"></i></div>
   </div>
+  <p id="range"></p>
   <button class="big hold" id="hold">Hold to fill</button>
-  <button class="act" data-a="fuel" style="margin-top:8px"><b>Fill the tank</b><span>Rs ${PRICE} per litre</span></button>`;
+  <button class="act" data-a="fuel" style="margin-top:8px"><b>Fill the tank</b><span>Rs ${PRICES.petrol} per litre</span></button>`;
 
 export function drawStopPanel() {
+  if (isPlaying()) return;
   const { trip, stop } = game;
   const { sleeping } = game;
   if (sleeping) sleeping.message = waitingText();
@@ -181,8 +432,11 @@ function drawPumpDisplay() {
   const { trip, bikeSpec } = game;
   const litres = game.filling?.litres || 0;
   $('#lt').textContent = litres.toFixed(2);
-  $('#rs').textContent = Math.round(litres * PRICE).toLocaleString();
+  $('#rs').textContent = Math.round(litres * PRICES.petrol).toLocaleString();
   $('#tk').style.width = (trip.fuel / bikeSpec.tank) * 100 + '%';
+  const range = Math.round((trip.fuel * bikeSpec.kml) / 1.25 / 10) * 10; // hills and speed cost some
+  $('#range').textContent =
+    `${bikeSpec.kml} km per litre. This much takes you about ${formatDistance(range)}.`;
   $('#cash').textContent = `${rupees(trip.cash)} left`;
   $('#hold').textContent = trip.fuel >= bikeSpec.tank - 0.01 ? 'Tank is full' : 'Hold to fill';
 }
@@ -195,7 +449,7 @@ export function updatePump(dt) {
   const { filling, trip, bikeSpec } = game;
   if (!filling?.on) return;
   const rate = filling.auto ? 2.6 : 1.5;
-  const litres = Math.min(dt * rate, bikeSpec.tank - trip.fuel, trip.cash / PRICE);
+  const litres = Math.min(dt * rate, bikeSpec.tank - trip.fuel, trip.cash / PRICES.petrol);
   if (litres <= 1e-5) {
     filling.on = false;
     trip.fuel = Math.min(bikeSpec.tank, trip.fuel);
@@ -208,7 +462,7 @@ export function updatePump(dt) {
   }
   filling.litres += litres;
   trip.fuel += litres;
-  trip.cash -= litres * PRICE;
+  trip.cash -= litres * PRICES.petrol;
   filling.tick += dt;
   if (filling.tick > 0.11) {
     filling.tick = 0;
@@ -283,6 +537,7 @@ $('#stop').onclick = (event) => {
   const button = event.target.closest('button');
   if (!button || button.id === 'hold') return;
   const action = button.dataset.a;
+  if (!action || isPlaying()) return;
   if (action === 'fuel') return startFilling(true);
   if (game.filling?.on) return;
   game.trip.cash -= +button.dataset.c || 0;
@@ -293,6 +548,7 @@ $('#stop').onclick = (event) => {
   }
   if (action === 'sleep') return sleepUntil(MORNING, +button.dataset.c);
   if (action === 'rest') return sleepUntil(EVENING, +button.dataset.c);
+  if (GAMES[action]) return startGame(action);
   buy(SERVICES[action]);
   drawStopPanel();
   autosave();
@@ -307,6 +563,7 @@ $('#stop').addEventListener('keydown', (event) => {
 for (const type of ['pointerup', 'pointercancel', 'keyup']) addEventListener(type, releaseHandle);
 
 export function leaveStop() {
+  endMiniGame();
   cancelSleep();
   game.filling = null;
   $('#stop').hidden = true;
