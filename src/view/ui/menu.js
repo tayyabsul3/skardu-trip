@@ -13,6 +13,7 @@ import {
 } from '../../model/settings.js';
 import { isFullScreen, onFullScreenChange, toggleFullScreen } from './fullScreen.js';
 import { savesPanel, describe } from '../../model/save.js';
+import { MAX_RIDERS } from '../../net/protocol.js';
 
 const SETTINGS_ITEM = ['settings', 'Settings', 'Graphics, audio, controls and gameplay'];
 const CONTROLS_ITEM = ['controls', 'Controls', 'See and change every key'];
@@ -172,7 +173,7 @@ export class Menu {
         ? [
             autosave && ['continue', 'Continue', `${autosave.place}, ${describe(autosave)}`],
             ['new', 'New ride', 'Pick the season, road, bike and bags'],
-            ['friends', 'Ride with friends', 'Up to four riders on one road'],
+            ['friends', 'Ride with friends', `Up to ${MAX_RIDERS} riders on one road`],
             api.any() && LOAD_ITEM,
             SETTINGS_ITEM,
             CONTROLS_ITEM,

@@ -1,6 +1,6 @@
 # Skardu Trip
 
-A motorbike game that runs in the browser. You ride the real road from Rawalpindi to Skardu, alone or with up to three friends. The turns, hills and rivers come from real map data.
+A motorbike game that runs in the browser. You ride the real road from Rawalpindi to Skardu, alone or with up to seven friends. The turns, hills and rivers come from real map data.
 
 **Want to help?** See [CONTRIBUTING.md](CONTRIBUTING.md). **New to the code?** Read [docs/PROJECT.md](docs/PROJECT.md) first.
 
@@ -22,7 +22,7 @@ Run `npm install`, then `npm run dev` and open http://localhost:5247.
 
 ## Ride with friends
 
-Up to four riders. In the main menu choose **Ride with friends**, open a room, then press Esc and copy the invite link.
+Up to eight riders. In the main menu choose **Ride with friends**, open a room, then press Esc and copy the invite link.
 
 - Friends on the same Wi-Fi: run `npm run friends`. It builds the game and opens it to your network on port 5300, next to `npm run dev`. Keep the computer awake, and only do this on a Wi-Fi you trust. Ctrl+C stops it.
 - Friends anywhere else: the game has to be online. `npm run build`, then `npm start` runs the game and the rooms together on one port (`PORT`, 8080 if not set), so any host that runs Node will do.

@@ -1,6 +1,6 @@
 // What riders send each other. Used by the browser and by the room server
 export const ROOM_PATH = '/rooms';
-export const MAX_RIDERS = 4;
+export const MAX_RIDERS = 8;
 export const MAX_VOICE = 700; // bytes in one packet of speech
 /** What riders do to each other. The rider who is hit answers with 'felt', 'fell' or 'safe'. */
 export const HITS = ['kick', 'stick', 'felt', 'fell', 'safe', 'rope', 'cut']; // the last two: the tow rope

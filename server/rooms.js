@@ -77,8 +77,9 @@ export function attachRooms(httpServer, publicUrls = () => []) {
       }
     if (room.riders.size >= MAX_RIDERS) return refuse('full');
 
-    const taken = [...room.riders.values()].map((rider) => rider.slot);
-    const slot = [0, 1, 2, 3].find((i) => !taken.includes(i));
+    const taken = new Set([...room.riders.values()].map((rider) => rider.slot));
+    let slot = 0;
+    while (taken.has(slot)) slot++;
     const rider = { id: nextId++, key, slot, info: cleanRider(info), state: null, socket };
     send(socket, {
       t: 'welcome',

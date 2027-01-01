@@ -1552,11 +1552,16 @@ body:has(#load:not(.off)) #sound {
   opacity: 0.45;
   cursor: not-allowed;
 }
+/* under the small map: with seven friends the list would cover the keys on the left */
 #riders {
   position: absolute;
-  left: 30px;
-  top: 164px;
+  right: 30px;
+  top: 284px;
   font-size: 14px;
+  text-align: right;
+}
+#hud.nomap #riders {
+  top: 100px;
 }
 #riders p {
   margin: 0 0 4px;
@@ -1570,8 +1575,11 @@ body:has(#load:not(.off)) #sound {
   border-radius: 50%;
   background: var(--rider);
 }
-.riderView #riders {
+.riderView #hud #riders {
+  left: 30px;
+  right: auto;
   top: 350px;
+  text-align: left;
 }
 #riders .talking::after {
   content: 'talking';
@@ -1672,7 +1680,10 @@ body:has(#load:not(.off)) #sound {
   #place {
     max-width: calc(100vw - 210px);
   }
-  /* below the buttons, the friends and the small map */
+  #riders {
+    top: 322px;
+  }
+  /* below the buttons and the small map, above the friends */
   #toast {
     top: 262px;
     max-width: calc(100vw - 32px);

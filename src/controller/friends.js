@@ -28,7 +28,8 @@ const VISIBLE = 900;
 const TAG_RANGE = 260;
 const HEARD = 140;
 const HORN_HEARD = 420;
-const COLORS = ['#ffcf4a', '#5ccbff', '#ff8ad4', '#9bee6f']; // by seat in the room
+// by seat in the room, one for each of MAX_RIDERS
+const COLORS = ['#ffcf4a', '#5ccbff', '#ff8ad4', '#9bee6f', '#ff7a45', '#b79bff', '#f4f4f4', '#2fd6b0'];
 const GESTURE_NAMES = Object.keys(GESTURES);
 const TAB_KEY = 'skardu-in-room'; // so a refreshed page returns to its own ride
 
@@ -103,15 +104,22 @@ export function leaveRoom() {
 /** True when this tab was already riding in the room, for example before a refresh. */
 export const wasInRoom = (code) => sessionStorage.getItem(TAB_KEY) === code;
 
+/** Everyone gets a place of their own behind the first rider: rows of three, so eight fit before the road begins. */
+function takePlace(trip, room, s) {
+  const place = (room.slot + MAX_RIDERS - 1) % MAX_RIDERS;
+  trip.s = Math.max(22, s - 8 - Math.floor(place / 3) * 5);
+  trip.d += ((place % 3) - 1) * 1.8;
+}
+
 /** New arrivals start just behind a friend, at the friend's time of day. */
 export function startNearFriends(room, trip) {
   const friend = [...room.riders.values()].find((rider) => rider.states.length);
   if (!friend) {
-    trip.s -= room.slot * 6;
+    if (room.slot) takePlace(trip, room, trip.s);
     return null;
   }
   const { s, hour, day } = friend.states.at(-1);
-  trip.s = Math.max(22, s - 8 - room.slot * 4);
+  takePlace(trip, room, s);
   Object.assign(trip, { hour: clamp(hour, 0, 23.99), day: Math.max(1, Math.round(day)) });
   return friend;
 }
