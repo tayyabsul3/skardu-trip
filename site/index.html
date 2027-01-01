@@ -2,6 +2,10 @@
 <html lang="en">
   <head>
     <meta charset="utf-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; connect-src 'self' https://eu.i.posthog.com; object-src 'none'; base-uri 'none'; form-action 'none'"
+    />
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <title>Skardu Trip: ride from Rawalpindi to Skardu in your browser</title>
     <meta
@@ -56,8 +60,10 @@
         <h1>Ride from Rawalpindi to Skardu</h1>
         <p>A motorbike game on the real road, in your browser. Free, open source, nothing to install.</p>
         <div class="go">
-          <a class="play" href="play/">Play now</a>
-          <a class="second" href="https://skardu-trip.onrender.com/">Ride with friends</a>
+          <a class="play" href="play/" data-track="play clicked">Play now</a>
+          <a class="second" href="https://skardu-trip.onrender.com/" data-track="friends clicked"
+            >Ride with friends</a
+          >
         </div>
         <small>Needs a computer with a keyboard or gamepad.</small>
       </div>
@@ -71,8 +77,8 @@
           <p lang="ur" dir="rtl">اسکردو</p>
         </div>
         <p class="wide">
-          The turns, hills and rivers come from real map data, at half the real distance. The whole trip takes
-          about three hours of riding, and the game saves as you go.
+          The turns, hills and rivers come from real map data, at about a third of the real distance. The
+          whole trip takes two to three hours of riding, and the game saves as you go.
         </p>
         <svg
           id="profile"
@@ -259,7 +265,9 @@
             Open a room and send the link. You share one road, one weather and one radio. Talk by voice, tow a
             friend who ran out of petrol, or kick them off their bike.
           </p>
-          <a class="play" href="https://skardu-trip.onrender.com/">Open a room</a>
+          <a class="play" href="https://skardu-trip.onrender.com/" data-track="friends clicked"
+            >Open a room</a
+          >
           <small>The friends server sleeps when nobody plays. The first visit can take a minute.</small>
         </div>
       </section>
@@ -293,5 +301,6 @@
       <p><a href="https://github.com/tayyabsul3/skardu-trip">Code on GitHub</a></p>
     </footer>
     <script src="profile.js"></script>
+    <script type="module" src="count/analytics.js"></script>
   </body>
 </html>

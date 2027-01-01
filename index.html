@@ -8,7 +8,9 @@
       rel="icon"
       href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23214a4e'/><path d='M3 25 12 9l5 8 3-5 9 13z' fill='%23f1e6cf'/></svg>"
     />
+    <link rel="preload" as="image" href="./img/loading.jpg" />
     <link rel="stylesheet" href="./src/style.css" />
+    <script src="./start.js"></script>
   </head>
   <body>
     <canvas id="view"></canvas>
@@ -116,17 +118,21 @@
       <p><b></b><span></span></p>
     </div>
     <div id="load">
-      <div class="progress">
+      <div class="milestone">
+        <svg viewBox="0 0 120 168" aria-hidden="true">
+          <path class="stone" d="M8 160V58a52 52 0 0 1 104 0v102z" />
+          <path class="cap" d="M8 62v-4a52 52 0 0 1 104 0v4z" />
+          <path class="earth" d="M0 168q14-14 30-10 16-8 34-2 20-8 34 1 14-3 22 11z" />
+        </svg>
+        <b>Skardu</b>
+        <output>0%</output>
+      </div>
+      <div class="status">
         <p role="status">Loading the mountains…</p>
-        <small class="tip"></small>
-        <div class="way">
-          <b>Pindi</b>
-          <div class="route"></div>
-          <b>Skardu</b>
-        </div>
+        <div class="line"><i></i></div>
+        <small></small>
       </div>
     </div>
-    <script type="module" src="./src/view/ui/cutscene.js"></script>
     <script type="module" src="./src/main.js"></script>
   </body>
 </html>

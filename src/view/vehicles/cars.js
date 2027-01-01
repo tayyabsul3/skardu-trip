@@ -126,7 +126,7 @@ class Body {
     const outline = [
       ...corner.map(this.atFront),
       ...side.map(this.atSide),
-      ...corner.toReversed().map(this.atRear),
+      ...corner.slice().reverse().map(this.atRear),
     ];
     const rows = [0, 0.08, 0.2, 0.4, 0.6, 0.76, 0.87, 0.92, 0.96, 0.985, 1];
     for (const way of [-1, 1]) {
@@ -157,7 +157,13 @@ class Body {
     const to = outline.at(-1)[0];
     const points = new Set([...steps(from, to, 10), ...outline.map((point) => point[0])]);
     const right = [...points].sort((a, b) => a - b);
-    const whole = [...right.toReversed().map((x) => -x), ...right.slice(from ? 0 : 1)];
+    const whole = [
+      ...right
+        .slice()
+        .reverse()
+        .map((x) => -x),
+      ...right.slice(from ? 0 : 1),
+    ];
     const pieces = from ? [right, right.map((x) => -x)] : [whole];
     for (const columns of pieces) {
       const at = (x, row) => {

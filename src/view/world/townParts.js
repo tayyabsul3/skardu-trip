@@ -1,5 +1,6 @@
 // Pieces shared by the town buildings: shop fronts, roofs, windows, street clutter.
 // Local axes: +x runs along the street, +z faces the road, the front wall is at z = 0
+import { shading } from '../engine/gfx.js';
 import * as THREE from 'three';
 import { paintOf } from '../engine/kit.js';
 
@@ -112,7 +113,7 @@ export function balcony(kit, base, x, y, z, width, depth, style, color) {
   const front = z + depth - 0.06;
   if (style === 'wall') return kit.box(width, 0.85, 0.1, color, base, x, y + 0.5, front);
   kit.box(width, 0.07, 0.08, color, base, x, y + 0.98, front);
-  const gap = style === 'wood' ? 0.24 : 0.18;
+  const gap = (style === 'wood' ? 0.24 : 0.18) * (shading.lite ? 1.5 : 1);
   const thick = style === 'wood' ? 0.09 : 0.03;
   for (let bar = -width / 2 + 0.06; bar < width / 2; bar += gap)
     kit.box(thick, 0.9, 0.04, color, base, x + bar, y + 0.53, front);
@@ -138,7 +139,7 @@ export function gableRoof(kit, base, width, depth, y, z, rise, color, wall) {
   for (const way of [-1, 1]) {
     const middle = y + rise - (Math.tan(slope) * run) / 2;
     kit.box(width + 1, 0.09, length, color, base, 0, middle + 0.06, z + (way * run) / 2, 0, 0, way * slope);
-    for (let x = -width / 2; x <= width / 2 + 0.01; x += 1.1)
+    for (let x = -width / 2; x <= width / 2 + 0.01; x += shading.lite ? 1.65 : 1.1)
       kit.box(0.07, 0.06, length, rib, base, x, middle + 0.13, z + (way * run) / 2, 0, 0, way * slope);
   }
   kit.box(width + 1.05, 0.12, 0.34, rib, base, 0, y + rise + 0.12, z);
@@ -245,7 +246,7 @@ export function barrow(kit, base, R) {
   for (const x of [-0.62, 0.62])
     for (const z of [-0.5, 0.5]) {
       const wheel = at(base, x, 0.33, z).multiply(new THREE.Matrix4().makeRotationX(Math.PI / 2));
-      kit.add(new THREE.TorusGeometry(0.29, 0.035, 5, 14), '#1c1c1c', at(base, x, 0.33, z));
+      kit.add(new THREE.TorusGeometry(0.29, 0.035, 4, 12), '#1c1c1c', at(base, x, 0.33, z));
       kit.cyl(0.05, 0.08, '#8a8a86', wheel, 0, 0, 0, 0.05, 6);
       kit.box(0.05, 0.5, 0.05, '#5c3f28', base, x, 0.6, z * 0.9);
     }
@@ -280,8 +281,8 @@ export function parkedBike(kit, base, R) {
   const lean = base.clone().multiply(new THREE.Matrix4().makeRotationX(0.16));
   const paint = pick(R, ['#a80f14', '#16181b', '#a80f14', '#1c3f8a']);
   for (const x of [-0.6, 0.62]) {
-    kit.add(new THREE.TorusGeometry(0.27, 0.045, 6, 18), '#161616', at(lean, x, 0.31, 0));
-    kit.add(new THREE.TorusGeometry(0.21, 0.012, 4, 14), '#b9bcc0', at(lean, x, 0.31, 0));
+    kit.add(new THREE.TorusGeometry(0.27, 0.045, 5, 13), '#161616', at(lean, x, 0.31, 0));
+    kit.add(new THREE.TorusGeometry(0.21, 0.012, 3, 11), '#b9bcc0', at(lean, x, 0.31, 0));
     kit.box(0.4, 0.05, 0.13, x > 0 ? paint : '#c9ccd0', lean, x, 0.61, 0);
   }
   kit.box(0.5, 0.2, 0.24, paint, lean, 0.18, 0.84, 0);

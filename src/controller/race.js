@@ -1,6 +1,7 @@
 // A race between friends, from one checkpoint to another. Someone calls it on the map, the others accept,
 // all line up under the start gate and go at the same moment: the room has one clock for everyone.
 // Every rider times themselves and tells the others. Whoever had to travel to the start goes back afterwards
+import { track } from '../analytics.js';
 import { newMotion } from '../model/ride.js';
 import { $, game, now } from '../model/state.js';
 import { STATUS } from '../net/protocol.js';
@@ -96,6 +97,7 @@ function startWhenReady(now = false) {
   }
   const [at, order] = [sharedNow() + LINE_UP, racers().map(({ id }) => id)];
   tell({ do: 'go', at, order });
+  track('race started', { riders: order.length, from: race.from.name, to: race.to.name });
   lineUp(at, order);
 }
 
@@ -272,6 +274,7 @@ function watchFinish() {
   const mine = race.racers.get(race.me);
   if (mine.finish === null && trip.s >= race.to.s) {
     mine.finish = time;
+    track('race finished', { seconds: Math.round(time) });
     tell({ do: 'done', time });
     const place = standings().findIndex((racer) => racer.mine);
     bigText(`${MEDALS[place]}!`);

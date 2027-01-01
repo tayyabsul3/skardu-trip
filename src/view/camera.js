@@ -8,18 +8,10 @@ import { settled } from '../controller/parking.js';
 import { introShot } from './intro.js';
 import { camera } from './stage.js';
 
-/**
- * back: metres behind the bike, up: metres above the road, turn: radians round the bike, down: how far the
- * view tips towards the road, ahead: 1 looks along the road, 0 at the bike.
- */
+/** back: metres behind the bike, down: how far the view tips towards the road. Its height is a setting. */
 export const VIEWS = [
-  { name: 'Normal', back: 5.1, up: 0, down: 0.34, ahead: 1 }, // up: the camera height setting
-  { name: 'Close', back: 3.3, up: 1.95, down: 0.3, ahead: 1 },
-  { name: 'High', back: 9.5, up: 6.4, down: 0.42, ahead: 0.8 },
-  { name: 'Top', top: true },
-  { name: 'Low', back: 3.1, up: 0.62, down: 0, ahead: 1, turn: 0.32 },
-  { name: 'Rider', rider: true },
-  { name: 'Side', back: 5.6, up: 1.5, down: 0, ahead: 0.25, turn: 1.15 },
+  { name: 'TPP', back: 5.1, down: 0.34 },
+  { name: 'FPP', rider: true },
 ];
 /** How fast it feels, 0 to 1. Most of it comes between 30 and 80 km/h, where you ride most of the time. */
 const rushOf = (speed) => smooth(0.12, 0.95, speed) ** 0.8;
@@ -77,9 +69,9 @@ function riderEyes({ forward, right }) {
 }
 
 function behindBike(dt, { heading, speed, forward }) {
-  const { here, motion, trip, world, lookBack, mode, view } = game;
+  const { here, motion, trip, world, lookBack, mode } = game;
   const riding = mode === 'ride';
-  const shot = VIEWS[view].back ? VIEWS[view] : VIEWS[0];
+  const [shot] = VIEWS;
   const parked = mode === 'stop' ? settled() : 0;
   const following = riding || (mode === 'stop' && parked < 1);
 
@@ -89,11 +81,11 @@ function behindBike(dt, { heading, speed, forward }) {
   // pulls back when accelerating, closes in when braking
   game.cameraPull = lerp(game.cameraPull || 0, clamp(motion.accel * 0.085, -0.6, 0.5), damp(dt, 3));
 
-  const base = shot.back + (shot.up < 1 && shot.up ? 0 : speed * 0.9);
+  const base = shot.back + speed * 0.9;
   const distance = (base + (riding ? game.cameraPull : 0)) * orbit.zoom * (1 + parked * 0.35);
-  const chosen = shot.up || SET.camHeight;
+  const chosen = SET.camHeight;
   const height = lerp(chosen, 1.72, parked) - (chosen > 1 ? rushOf(speed) * chosen * 0.28 : 0); // closer to the road looks faster
-  const angle = orbit.yaw + lookBack * Math.PI + (riding ? shot.turn || 0 : 0);
+  const angle = orbit.yaw + lookBack * Math.PI;
   const facing = vec(-Math.sin(game.cameraHeading), 0, -Math.cos(game.cameraHeading));
   const direction = facing
     .clone()
@@ -114,7 +106,7 @@ function behindBike(dt, { heading, speed, forward }) {
   const ahead = vec(here.x, here.y + heightAhead(reach) * 0.7, here.z).addScaledVector(facing, reach);
   const lookAhead =
     following && !game.crash
-      ? Math.cos(clamp(orbit.yaw + lookBack * 1.6, -1.6, 1.6)) * 0.8 * shot.ahead * (1 - parked)
+      ? Math.cos(clamp(orbit.yaw + lookBack * 1.6, -1.6, 1.6)) * 0.8 * (1 - parked)
       : 0;
   const target = vec(here.x, here.y + (game.crash ? 0.6 : 1.25), here.z).lerp(
     ahead.setY(ahead.y + 1.6),
@@ -125,20 +117,6 @@ function behindBike(dt, { heading, speed, forward }) {
   // leave room for the stop panel on narrow screens
   if (mode === 'stop' && innerWidth <= 860) target.y -= eye.distanceTo(target) * 0.27;
   return { eye, target };
-}
-
-/** Straight down from above, with the road ahead towards the top of the screen. */
-function fromAbove(dt, { heading, speed }) {
-  const { here } = game;
-  if (!Number.isFinite(game.cameraHeading) || game.cameraCut) game.cameraHeading = heading;
-  const turn = heading - game.cameraHeading;
-  game.cameraHeading += Math.atan2(Math.sin(turn), Math.cos(turn)) * damp(dt, 3);
-  const angle = game.cameraHeading + orbit.yaw + game.lookBack * Math.PI;
-  const way = vec(-Math.sin(angle), 0, -Math.cos(angle));
-  const height = (19 + speed * 9) * orbit.zoom;
-  const eye = vec(here.x, here.y + height, here.z).addScaledVector(way, -height * 0.16);
-  underRoof(dt, eye);
-  return { eye, target: vec(here.x, here.y, here.z).addScaledVector(way, height * 0.17) };
 }
 
 const TITLE_SPOTS = [
@@ -206,7 +184,6 @@ export function updateCamera(dt, pose) {
   let shot;
   if (game.mode === 'title') shot = titleOrbit(pose);
   else if (riderView) shot = riderEyes(pose);
-  else if (VIEWS[game.view].top && game.mode === 'ride') shot = fromAbove(dt, pose);
   else shot = behindBike(dt, pose);
   if (game.intro && game.mode === 'ride') shot = introShot(dt, pose, shot);
 

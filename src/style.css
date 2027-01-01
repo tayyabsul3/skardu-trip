@@ -584,7 +584,10 @@ body:has(#stop:not([hidden])) #sky {
   position: fixed;
   inset: 0;
   overflow: hidden;
-  background: #0c1414;
+  background:
+    linear-gradient(transparent 45%, rgba(8, 12, 14, 0.62)),
+    url('/img/loading.jpg') 70% center / cover no-repeat,
+    #3a4a5c;
   z-index: 40;
   transition: opacity 1s cubic-bezier(0.5, 0, 0.3, 1);
 }
@@ -592,475 +595,113 @@ body:has(#stop:not([hidden])) #sky {
   opacity: 0;
   pointer-events: none;
 }
-/* the last shot moves closer while it gives way to the game */
-#load .film {
-  transition: transform 1.2s cubic-bezier(0.5, 0, 0.3, 1);
-}
-#load.off .film {
-  transform: scale(1.08);
-}
-#load .progress {
+/* a still picture from the game, and a milestone at the side that counts up to Skardu */
+#load .milestone {
   position: absolute;
-  inset: auto 0 0;
-  height: 13vh;
-  padding: 0 5vw;
-  display: flex;
-  gap: 24px;
-  align-items: center;
-  justify-content: space-between;
+  left: clamp(20px, 5vw, 76px);
+  bottom: 118px;
+  width: 104px;
+  color: #22211d;
+  text-align: center;
+}
+#load .milestone svg {
+  display: block;
+  width: 100%;
+  filter: drop-shadow(0 8px 14px rgba(0, 0, 0, 0.4));
+}
+#load .stone {
+  fill: #f2ecdc;
+}
+#load .cap {
+  fill: #e8b21e;
+}
+#load .earth {
+  fill: #4b4436;
+}
+#load .milestone b,
+#load .milestone output {
+  position: absolute;
+  inset: auto 0;
+  top: 31px;
+  font-size: 16px;
+  line-height: 1;
+}
+#load .milestone output {
+  top: 72px;
+  font-size: 34px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+#load .status {
+  position: absolute;
+  left: clamp(20px, 5vw, 76px);
+  bottom: 40px;
+  width: min(360px, 80vw);
+  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.7);
 }
 #load p {
-  margin: 0;
-  font-size: 16px;
+  margin: 0 0 9px;
+  font-size: 17px;
+  font-weight: 600;
 }
-#load .tip {
-  flex: 1;
-  font-size: 14px;
-  text-align: center;
-  opacity: 0.72;
-  animation: tip 0.8s 0.3s ease-out backwards;
-}
-#load .way {
-  display: flex;
-  flex: 0 1 380px;
-  gap: 12px;
-  align-items: flex-end;
+#load small {
+  display: block;
+  min-height: 18px;
+  margin-top: 8px;
   font-size: 13px;
+  opacity: 0.85;
 }
-#load .route {
+#load .line {
   position: relative;
-  flex: 1;
-  height: 40px;
+  height: 3px;
   overflow: hidden;
+  border-radius: 2px;
+  background: rgba(251, 245, 230, 0.28);
 }
-/* two copies: the bright one slides into view from the left, its picture slides back by as much and seems to stand
-   still. Only transforms, so it stays smooth while the game is busy */
-#load .route span,
-#load .route svg {
+#load .line i {
   position: absolute;
   inset: 0;
-  width: 100%;
-  height: 100%;
-  fill: rgba(251, 245, 230, 0.2);
+  background: var(--gold);
+  transform-origin: left;
+  transform: scaleX(var(--done, 0));
+  transition: transform 0.5s ease-out;
 }
-#load .route .done {
-  overflow: hidden;
-  border-right: 2px solid #fff3d0;
-  transform: translateX(calc((0.03 + var(--done, 0) * 0.97 - 1) * 100%));
-  transition: transform 1.4s cubic-bezier(0.25, 0.6, 0.3, 1);
+/* a small light that keeps running, so you see that it is not stuck. Only a transform: it stays smooth while the game
+   is busy */
+#load .line::after {
+  content: '';
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 22%;
+  background: linear-gradient(90deg, transparent, #fffbe9, transparent);
+  animation: glint 1.5s linear infinite;
 }
-#load .route .done svg {
-  fill: var(--gold);
-  transform: translateX(calc((1 - 0.03 - var(--done, 0) * 0.97) * 100%));
-  transition: inherit;
+@keyframes glint {
+  from {
+    transform: translateX(-110%);
+  }
+  to {
+    transform: translateX(470%);
+  }
 }
-#load.failed .shot,
-#load.failed .tip,
-#load.failed .way {
+#load.failed .milestone,
+#load.failed .line {
   display: none;
 }
-#load.failed .progress {
-  inset: 0;
-  height: auto;
-  justify-content: center;
-}
-/* wide film between two black bars. Everything that moves only changes transform or opacity, see cutscene.js */
-.shot .film {
-  position: absolute;
-  inset: 13vh 0;
-  overflow: hidden;
-}
-.shot.over {
-  z-index: 1;
-  animation: fade-away 1.2s cubic-bezier(0.45, 0, 0.55, 1) forwards;
-}
-.shot .film > div {
-  position: absolute;
-  inset: 0;
-  animation: drift 12s linear both;
-}
-/* drawn early and nearly invisible, standing still until its turn comes */
-.shot.waiting {
-  opacity: 0.001;
-}
-.shot.waiting * {
-  animation-play-state: paused !important;
-}
-.shot .film > .lens {
-  position: absolute;
-  inset: 0;
-  background: radial-gradient(ellipse at 50% 55%, transparent 52%, rgba(6, 12, 14, 0.55));
-}
-.shot .film > .tilt {
-  inset: -12% -6%;
-  animation-name: climb;
-}
-.shot .sky,
-.shot .ground {
-  position: absolute;
-  inset: 0;
-}
-.shot .ground {
-  top: auto;
-  height: 22%;
-  background: linear-gradient(#22303a, #10191f);
-}
-.shot .strip {
-  position: absolute;
-  left: 0;
-  width: max(200%, 2400px);
-  animation: pass var(--t) linear infinite;
-  will-change: transform;
-}
-.shot .sun {
-  position: absolute;
-  width: 22vh;
-  height: 22vh;
-  border-radius: 50%;
-  background: var(--sun);
-  box-shadow: 0 0 9vh 2vh var(--sun);
-  animation: rise 9s ease-out both;
-}
-.shot .moon {
-  position: absolute;
-  right: 18%;
-  top: 12%;
-  width: 9vh;
-  height: 9vh;
-  border-radius: 50%;
-  box-shadow: inset -2.4vh -0.6vh 0 #f3ecd6;
-  transform: rotate(-24deg);
-}
-.shot .caption {
-  position: absolute;
-  left: 5vw;
-  top: calc(13vh + 4vh);
-  text-shadow: 0 2px 16px rgba(10, 20, 22, 0.6);
-}
-.shot .caption i {
-  display: inline-block;
-  font-style: normal;
-  animation: letter 0.7s calc(0.25s + var(--i) * 0.035s) cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-.shot .caption b {
-  display: block;
-  overflow: hidden;
-  font:
-    800 clamp(38px, 6vw, 84px)/0.95 'Avenir Next Condensed',
-    'Arial Narrow',
-    Impact,
-    sans-serif;
-  text-transform: uppercase;
-}
-.shot .caption span {
-  display: block;
-  animation: caption 0.9s 0.7s ease-out both;
-  font-size: clamp(15px, 1.5vw, 20px);
-}
-.shot .bike {
-  position: absolute;
-  height: 34%;
-  aspect-ratio: 320 / 240;
-}
-.shot .rides {
-  animation: sway 2.3s ease-in-out infinite alternate;
-}
-.shot .body {
-  position: absolute;
-  inset: 0;
-}
-.shot .rides .body {
-  animation: bob 0.36s ease-in-out infinite alternate;
-}
-.shot .bike svg,
-.shot .truck svg {
-  position: absolute;
-}
-.shot .machine {
-  inset: 0;
-  width: 100%;
-}
-.shot .wheel {
-  width: 31%;
-  bottom: -2%;
-}
-.shot .wheel.back {
-  left: 7%;
-}
-.shot .wheel.front {
-  left: 63%;
-}
-.shot .rides .wheel,
-.shot .truck .wheel {
-  animation: spin 0.55s linear infinite;
-}
-.shot .flag {
-  width: 19%;
-  left: -10%;
-  top: 9%;
-  transform-origin: right;
-  animation: flap 0.5s ease-in-out infinite alternate;
-}
-.shot .puff {
-  position: absolute;
-  left: 4%;
-  bottom: 12%;
-  width: 9%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: rgba(233, 228, 214, 0.5);
-  animation: puff 1.2s linear infinite;
-}
-.shot .puff:nth-of-type(2) {
-  animation-delay: -0.4s;
-}
-.shot .puff:nth-of-type(3) {
-  animation-delay: -0.8s;
-}
-.shot .truck {
-  position: absolute;
-  height: 40%;
-  aspect-ratio: 460 / 250;
-  animation: overtaken 7s linear both;
-}
-.shot .truck .wheel {
-  width: 15%;
-  bottom: -3%;
-}
-.shot .camp {
-  position: absolute;
-  right: 14%;
-  bottom: 13%;
-  height: 32%;
-  aspect-ratio: 520 / 200;
-}
-.shot .camp svg {
-  position: absolute;
-  height: 100%;
-}
-.shot .camp .flame {
-  left: 78%;
-  bottom: 9%;
-  height: 46%;
-  transform-origin: 50% 100%;
-  animation: flicker 0.38s ease-in-out infinite alternate;
-}
-.shot .glow {
-  position: absolute;
-  left: 48%;
-  bottom: -50%;
-  width: 70%;
-  aspect-ratio: 1;
-  border-radius: 50%;
-  background: radial-gradient(rgba(255, 158, 64, 0.5), transparent 66%);
-  animation: glow 0.6s ease-in-out infinite alternate;
-}
-.shot .star,
-.shot .snow {
-  position: absolute;
-  width: var(--size);
-  height: var(--size);
-  border-radius: 50%;
-  background: #fff;
-  animation: twinkle 3s ease-in-out infinite alternate;
-}
-.shot .snow {
-  width: calc(var(--size) * 1.8);
-  height: calc(var(--size) * 1.8);
-  animation: snowfall 2.6s linear infinite;
-}
-.shot .beam {
-  position: absolute;
-  left: 79%;
-  top: 34%;
-  width: 150%;
-  height: 52%;
-  background: radial-gradient(ellipse at 0 40%, rgba(255, 232, 170, 0.6), transparent 70%);
-  clip-path: polygon(0 34%, 100% 0, 100% 100%, 0 46%);
-  animation: glow 0.9s ease-in-out infinite alternate;
-}
-.shot .haze {
-  position: absolute;
-  inset: 48% -20% 14%;
-  background: linear-gradient(transparent, rgba(178, 196, 198, 0.5) 60%, transparent);
-  animation: haze 9s ease-in-out infinite alternate;
-}
-.shot .wetRoad {
-  position: absolute;
-  inset: 78% 0 0;
-  background: linear-gradient(rgba(190, 210, 214, 0.32), transparent 70%);
-}
-.shot .flash {
-  position: absolute;
-  inset: 0 0 40%;
-  background: radial-gradient(ellipse at 70% 10%, #e8f4ff, transparent 65%);
-  animation: lightning 5s linear infinite;
-}
-.shot .rain {
-  position: absolute;
-  inset: -60% -20% -10%;
-  background: repeating-linear-gradient(101deg, transparent 0 31px, rgba(225, 238, 242, 0.34) 32px 33px);
-  -webkit-mask: repeating-linear-gradient(transparent 0 40px, #000 70px 120px, transparent 160px);
-  mask: repeating-linear-gradient(transparent 0 40px, #000 70px 120px, transparent 160px);
-  animation: rain 0.42s linear infinite;
-}
-.shot .rain.far {
-  opacity: 0.5;
-  background: repeating-linear-gradient(99deg, transparent 0 17px, rgba(225, 238, 242, 0.3) 18px 19px);
-  animation-duration: 0.62s;
-}
-@keyframes rain {
-  to {
-    transform: translate(-31px, 160px);
-  }
-}
-@keyframes haze {
-  from {
-    transform: translateX(-6%);
-  }
-  to {
-    transform: translateX(6%);
-  }
-}
-@keyframes lightning {
-  0%,
-  38%,
-  43%,
-  52%,
-  100% {
-    opacity: 0;
-  }
-  40% {
-    opacity: 0.85;
-  }
-  45% {
-    opacity: 0.6;
-  }
-}
-@keyframes letter {
-  from {
-    transform: translateY(105%);
-  }
-}
-@keyframes tip {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-@keyframes sway {
-  from {
-    transform: translateX(-3%);
-  }
-  to {
-    transform: translateX(5%);
-  }
-}
-@keyframes pass {
-  to {
-    transform: translateX(-50%);
-  }
-}
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
-}
-@keyframes bob {
-  from {
-    transform: translateY(0) rotate(-0.5deg);
-  }
-  to {
-    transform: translateY(-1.6%) rotate(0.7deg);
-  }
-}
-@keyframes flap {
-  from {
-    transform: skewY(-7deg) scaleX(1);
-  }
-  to {
-    transform: skewY(8deg) scaleX(0.9);
-  }
-}
-@keyframes puff {
-  from {
-    transform: scale(0.4);
-    opacity: 0.8;
-  }
-  to {
-    transform: translate(-420%, -130%) scale(2.1);
-    opacity: 0;
-  }
-}
-@keyframes drift {
-  from {
-    transform: scale(1.14) translateX(1.5%);
-  }
-  to {
-    transform: scale(1.03) translateX(-1%);
-  }
-}
-@keyframes climb {
-  from {
-    transform: rotate(-3deg) scale(1.14);
-  }
-  to {
-    transform: rotate(-5deg) scale(1.04);
-  }
-}
-@keyframes rise {
-  from {
-    transform: translateY(45%);
-  }
-}
-@keyframes overtaken {
-  from {
-    transform: translateX(60%);
-  }
-  to {
-    transform: translateX(-90vw);
-  }
-}
-@keyframes flicker {
-  from {
-    transform: scale(0.92, 0.9) skewX(-4deg);
-  }
-  to {
-    transform: scale(1.04, 1.1) skewX(5deg);
-  }
-}
-@keyframes glow {
-  from {
-    opacity: 0.65;
-  }
-}
-@keyframes twinkle {
-  from {
-    opacity: 0.15;
-  }
-}
-@keyframes snowfall {
-  from {
-    transform: translate(12vw, -30vh);
-  }
-  to {
-    transform: translate(-16vw, 60vh);
-  }
-}
-@keyframes caption {
-  from {
-    opacity: 0;
-    transform: translateX(-24px);
-  }
-}
-@keyframes fade-away {
-  to {
-    opacity: 0;
-  }
+#load.failed button {
+  margin-top: 16px;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--gold);
+  color: #1d1a12;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
 }
 @media (prefers-reduced-motion: reduce) {
-  .shot * {
-    animation: none !important;
+  #load .line::after {
+    animation-duration: 4s;
   }
 }
 @media (max-width: 860px) {
@@ -2362,12 +2003,6 @@ button:active:not(:disabled) {
   }
 }
 
-@media (max-width: 860px) {
-  #load .tip {
-    display: none;
-  }
-}
-
 /* a race between friends, see race.js */
 #race {
   position: fixed;
@@ -2509,4 +2144,100 @@ button:active:not(:disabled) {
     top: calc(55vh - 62px);
     bottom: auto;
   }
+}
+
+/* the small games in the shops, see miniGames.js */
+.gauge {
+  position: relative;
+  height: 26px;
+  margin: 14px 0 12px;
+  border-radius: 6px;
+  background: rgba(0, 0, 0, 0.45);
+  overflow: hidden;
+}
+.gauge i {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  background: #4c9a5b;
+}
+.gauge b {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 4px;
+  margin-left: -2px;
+  background: var(--cream);
+}
+.gauge.won {
+  box-shadow: 0 0 0 2px #6fcf83;
+}
+.gauge.close {
+  box-shadow: 0 0 0 2px var(--gold);
+}
+.gauge.missed {
+  box-shadow: 0 0 0 2px #d9583b;
+}
+#stop #range {
+  margin: 6px 0 8px;
+  font-size: 13px;
+  opacity: 0.8;
+}
+
+/* the page "My songs", see ui/menu.js */
+.gm .body.songs {
+  display: block;
+}
+.gm .songs p {
+  max-width: 60ch;
+  margin: 0 0 14px;
+  opacity: 0.85;
+}
+.gm .songs p:empty {
+  display: none;
+}
+.gm .songs .add {
+  margin-bottom: 18px;
+  padding: 11px 20px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--gold);
+  color: #1d1a12;
+  font: inherit;
+  font-weight: 700;
+  cursor: pointer;
+}
+.gm .song {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+.gm .song button {
+  display: flex;
+  gap: 16px;
+  padding: 11px 14px;
+  border: 0;
+  border-radius: 6px;
+  background: rgba(255, 255, 255, 0.08);
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+}
+.gm .song button:first-child {
+  flex: 1;
+  min-width: 0;
+  justify-content: space-between;
+  text-align: left;
+}
+.gm .song b {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gm .song button:hover,
+.gm .song button:focus-visible {
+  background: rgba(255, 255, 255, 0.18);
+}
+.gm .song.on button:first-child {
+  background: rgba(227, 169, 47, 0.3);
 }

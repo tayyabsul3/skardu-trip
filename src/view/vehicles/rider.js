@@ -1,7 +1,7 @@
 // The rider: lofted clothing with folds, a sculpted full-face helmet, and arms/legs solved with two-bone IK every frame
 import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { std, coat, canvasTex } from '../engine/gfx.js';
+import { std, coat, canvasTex, shading } from '../engine/gfx.js';
 import { clamp, lerp, rng, smooth } from '../../model/world.js';
 import { mergeStatic } from './hard.js';
 import { EYE_VIEW_ARM, WRIST, grippingHand, sleeveForearm, sleeveUpperArm } from './hands.js';
@@ -316,8 +316,12 @@ function wrappedHead(mesh) {
 const CUP = { radius: 0.034, height: 0.104, above: 0.014 }; // above: how far it stands out of the fist
 const HIP = vec(0, 0.94, 0.33);
 const LEAN = -0.37;
-const SHOULDER_WIDTH = 0.195;
+const SHOULDER_WIDTH = 0.19;
+/** Corners closer together than this become one, in metres. The helmet is what you look at all day. */
+const detail = () =>
+  shading.lite ? { limbs: 0.008, torso: 0.009, head: 0.0055 } : { limbs: 0.005, torso: 0.005, head: 0.004 };
 export function makeRider({ body, steer, has, P }) {
+  const DETAIL = detail();
   const rider = new THREE.Group();
   const torso = new THREE.Group();
   body.add(rider);
@@ -329,9 +333,9 @@ export function makeRider({ body, steer, has, P }) {
   const pant = soft('#38435c', 'denim', 0.92);
   const boot = soft('#3a2416', 'leather', 0.46);
   const sole = std('#15130f', 0.95);
-  const glove = soft('#2a2724', 'leather', 0.62);
+  const glove = soft('#84613c', 'leather', 0.62);
   const padding = std('#121315', 0.5, 0.1);
-  const refl = std('#d9ddd6', 0.35, 0.3);
+  const refl = std('#aeb4ac', 0.4, 0.3);
   const pack = soft('#3f5647', 'nylon', 0.9);
   const packD = soft('#26332b', 'nylon', 0.9);
   const strap = std('#17181a', 0.85);
@@ -432,6 +436,22 @@ export function makeRider({ body, steer, has, P }) {
     const y = rbox(0.13, 0.03, 0.15, 0.014);
     torsoGroup.add(mesh(y, jacketDark, side * 0.13, 0.492, 0.004, 0, 0, -side * 0.42));
   }
+  // a darker yoke over the shoulders, so the arms and the back do not melt into one shape
+  torsoGroup.add(
+    mesh(
+      loft(
+        [
+          [0.405, 0.19, 0.118, 0, 0.014, 2.4],
+          [0.41, 0.2015, 0.1275, 0, 0.014, 2.4],
+          [0.47, 0.1895, 0.1115, 0, 0.01, 2.2],
+          [0.53, 0.134, 0.088],
+          [0.55, 0.1, 0.078],
+        ],
+        { seg: 36, sub: 5, fold: torsoFolds },
+      ),
+      jacketDark,
+    ),
+  );
   // backpack
   if (!has('none')) {
     torsoGroup.add(
@@ -492,7 +512,7 @@ export function makeRider({ body, steer, has, P }) {
   }
   headGroup.add(...wrappedHead(mesh), flip);
   flip.add(mesh(eyeport(1.012, 1.16, 0.37, 0.1), trim), mesh(eyeport(1.028, 1.1, 0.33, 0.1), visor));
-  for (const x of [-0.21, 0.09]) headGroup.add(mesh(stripe(x, x + 0.12, 1.006), helmetRed));
+  for (const x of [-0.21, 0.09]) headGroup.add(mesh(stripe(x, x + 0.12, 1.012), helmetRed));
   const visorRim = Array.from({ length: 60 }, (_, i) => {
     const t = (i / 60) * Math.PI * 2;
     return shell(
@@ -587,13 +607,17 @@ export function makeRider({ body, steer, has, P }) {
     ),
   );
   // --- limbs: every segment is modelled along +Y from its joint, front = +Z
-  const limb = (...parts) => {
-    const group = new THREE.Group();
-    group.add(...parts);
-    rider.add(group);
-    mergeStatic(group);
-    return group;
-  };
+  const makeLimb =
+    (cell) =>
+    (...parts) => {
+      const group = new THREE.Group();
+      group.add(...parts);
+      rider.add(group);
+      mergeStatic(group, [], cell);
+      return group;
+    };
+  const limb = makeLimb(DETAIL.limbs);
+  const closeLimb = makeLimb(0.003); // seen from the rider's own eyes
   const SIDES = [-1, 1];
   const thigh = SIDES.map((side) =>
     limb(
@@ -734,10 +758,10 @@ export function makeRider({ body, steer, has, P }) {
         loft(
           [
             [-0.075, 0.001],
-            [-0.058, 0.044],
-            [-0.02, 0.07, 0.074],
-            [0.06, 0.067, 0.071],
-            [0.14, 0.058, 0.062],
+            [-0.056, 0.042],
+            [-0.02, 0.063, 0.068],
+            [0.06, 0.063, 0.067],
+            [0.14, 0.057, 0.061],
             [0.22, 0.053, 0.056],
             [0.285, 0.051, 0.053],
             [0.315, 0.036],
@@ -761,10 +785,10 @@ export function makeRider({ body, steer, has, P }) {
       mesh(
         loft(
           [
-            [0.12, 0.05],
-            [0.121, 0.0635, 0.0675],
-            [0.145, 0.0615, 0.065],
-            [0.146, 0.05],
+            [0.118, 0.05],
+            [0.119, 0.0655, 0.0695],
+            [0.14, 0.0635, 0.0675],
+            [0.141, 0.05],
           ],
           { seg: 24, sub: 2 },
         ),
@@ -844,14 +868,14 @@ export function makeRider({ body, steer, has, P }) {
     ...{ mesh, loft, rbox },
     cloth: soft(jacket ? '#4e2f1c' : '#486670', jacket ? 'grain' : 'nylon', jacket ? 0.5 : 0.8, 0.7),
     dark: soft(jacket ? '#3f2413' : '#22343b', jacket ? 'grain' : 'nylon', 0.55, 0.7),
-    glove: soft('#26231f', 'grain', 0.58, 0.7),
-    panel: soft('#3b352d', 'grain', 0.7, 0.8),
-    armour: std('#1a1b1d', 0.36, 0.15),
-    stitch: std('#8a7757', 0.8),
+    glove: soft('#8f6a42', 'grain', 0.62, 0.7),
+    panel: soft('#5a3f26', 'grain', 0.7, 0.8),
+    armour: soft('#6b4b2d', 'grain', 0.5, 0.6),
+    stitch: std('#d9c08c', 0.8),
     metal: brass,
   };
-  const ownUpper = SIDES.map((side) => limb(...sleeveUpperArm(side, handKit)));
-  const ownFore = SIDES.map((side) => limb(...sleeveForearm(side, handKit)));
+  const ownUpper = SIDES.map((side) => closeLimb(...sleeveUpperArm(side, handKit)));
+  const ownFore = SIDES.map((side) => closeLimb(...sleeveForearm(side, handKit)));
   // --- gloves stay wrapped round the grips and are swapped for an open hand when one lets go
   const grips = [];
   const grip = SIDES.map((side) => {
@@ -864,8 +888,9 @@ export function makeRider({ body, steer, has, P }) {
     hand.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(x, y, z));
     hand.position.copy(gripInner).lerp(gripOuter, 0.52);
     hand.add(...grippingHand(side, handKit));
+    hand.scale.setScalar(1.14);
     steer.add(hand);
-    mergeStatic(hand);
+    mergeStatic(hand, [], 0.003);
     grips.push(hand);
     hand.updateMatrix();
     return WRIST.clone().applyMatrix4(hand.matrix);
@@ -908,9 +933,9 @@ export function makeRider({ body, steer, has, P }) {
   holder.add(cup, snack);
   holder.visible = false;
 
-  mergeStatic(flip);
-  mergeStatic(head, [flip]);
-  mergeStatic(torso, [head, ...tails]);
+  mergeStatic(flip, [], DETAIL.head);
+  mergeStatic(head, [flip], DETAIL.head);
+  mergeStatic(torso, [head, ...tails], DETAIL.torso);
   mergeStatic(rider, [torso, ...thigh, ...shin, ...foot, ...upper, ...fore, ...ownUpper, ...ownFore]);
   rider.add(holder);
 
@@ -1008,25 +1033,25 @@ export function makeRider({ body, steer, has, P }) {
       ],
     },
   };
-  /** A blow to one side: { kind, side, strike 0-1, raise 0-1 } or null. Both limbs pull back first, then lash out. */
+  /** Fast out, slow at the end: how a leg or an arm really strikes. */
+  const snap = (from, to, t) => 1 - (1 - clamp((t - from) / (to - from))) ** 3;
+  /**
+   * A blow to one side: { kind, side, raise, strike, twist } or null, all 0 to 1. The limb is pulled in first, lashes
+   * out, and comes back. The times match BLOWS in controller/fight.js.
+   */
   function blow(gesture) {
     const [, kind, letter] = /^(kick|stick)([LR])$/.exec(gesture?.name) || [];
     if (!kind) return null;
     const t = gesture.time;
     const side = letter === 'L' ? -1 : 1;
-    if (kind === 'kick')
-      return {
-        kind,
-        side,
-        raise: smooth(0, 0.14, t) * (1 - smooth(0.42, 0.62, t)),
-        strike: smooth(0.14, 0.24, t) * (1 - smooth(0.32, 0.5, t)),
-      };
-    return {
-      kind,
-      side,
-      raise: smooth(0, 0.26, t) * (1 - smooth(0.66, 0.95, t)),
-      strike: smooth(0.28, 0.4, t) * (1 - smooth(0.56, 0.8, t)),
-    };
+    if (kind === 'kick') {
+      const strike = snap(0.07, 0.15, t) * (1 - smooth(0.2, 0.33, t));
+      const raise = snap(0, 0.08, t) * (1 - smooth(0.32, 0.5, t));
+      return { kind, side, raise, strike, twist: Math.max(raise * 0.45, strike) };
+    }
+    const strike = snap(0.15, 0.26, t) * (1 - smooth(0.36, 0.56, t));
+    const raise = snap(0, 0.15, t) * (1 - smooth(0.42, 0.66, t));
+    return { kind, side, raise, strike, twist: strike - raise * 0.6 * (1 - strike) };
   }
   const stick = new THREE.Mesh(
     new THREE.CylinderGeometry(0.021, 0.016, 0.95, 8).translate(0, 0.38, 0),
@@ -1118,6 +1143,9 @@ export function makeRider({ body, steer, has, P }) {
     const { time: t, speed } = state;
     const breath = Math.sin(t * 1.7) * 0.006;
     const push = clamp(blend.accel, -9, 6);
+    const hit = limp || upright > 0.05 ? null : blow(state.gesture);
+    const away = hit ? hit.side * hit.twist : 0; // the body leans away from a kick and into a swing of the stick
+    const kicks = hit?.kind === 'kick';
     const riding = 1 - upright;
     torso.position.set(
       blend.lean * 0.11 * riding,
@@ -1126,8 +1154,9 @@ export function makeRider({ body, steer, has, P }) {
     );
     torso.rotation.set(
       (-blend.tuck * 0.2 + blend.foot * 0.05 - push * 0.011) * riding + breath - LEAN * upright,
-      (blend.walk * 0.3 - blend.lean * 0.16) * riding,
-      (-blend.lean * 0.24 + Math.sin(t * 5.1) * 0.004 * clamp(speed / 12)) * riding,
+      (blend.walk * 0.3 - blend.lean * 0.16 - away * (kicks ? 0.22 : 0.5)) * riding,
+      (-blend.lean * 0.24 + away * (kicks ? 0.3 : -0.2) + Math.sin(t * 5.1) * 0.004 * clamp(speed / 12)) *
+        riding,
     );
     const glance = Math.sin(t * 0.31) * (0.08 + upright * 0.5) * (1 - limp) * (1 - blend.visor);
     const steer = state.steer || 0;
@@ -1168,8 +1197,8 @@ export function makeRider({ body, steer, has, P }) {
     const kicking = hit?.kind === 'kick' && hit.side === side ? hit : null;
     if (kicking)
       foot3
-        .lerp(vec(side * 0.34, 0.72, -0.02), kicking.raise)
-        .lerp(vec(side * 0.88, 0.82, 0.02), kicking.strike);
+        .lerp(vec(side * 0.3, 0.74, 0.02), kicking.raise) // knee up, heel in
+        .lerp(vec(side * 0.96, 0.84, -0.04), kicking.strike);
     const swing = Math.sin(upright * Math.PI) * (crash ? 0 : 1);
     foot3.lerp(vec(side * 0.12, 0.098, 0.29 + side * 0.05), upright);
     if (i === 1) foot3.add(vec(0, swing * 0.5, swing * 0.3)); // right leg goes over the seat
@@ -1178,13 +1207,13 @@ export function makeRider({ body, steer, has, P }) {
       foot3.add(vec(side * 0.12 * limp, 0.05 * limp, kick));
     }
     const kneeOut = 0.3 + eased * 0.1 + clamp(side * blend.lean * 1.1, 0, 0.75);
-    const pole = vec(side * lerp(kneeOut, 0.12, upright), 0.1 + (kicking ? kicking.raise : 0), -1);
+    const pole = vec(side * lerp(kneeOut, 0.12, upright), 0.1 + (kicking ? kicking.raise * 1.2 : 0), -1);
     foot[i].position.copy(solveLimb(thigh[i], shin[i], hip, foot3, 0.43, 0.44, pole));
     // the left toe works the gear lever: under it to go up, on top of it to go down
     const toe = i === 0 ? blend.shift * 0.34 * (1 - eased) * (1 - upright) : 0;
     foot[i].rotation.set(
-      -0.06 * (1 - eased) * (1 - upright) + toe - heel,
-      -side * (0.12 + eased * 0.12),
+      -0.06 * (1 - eased) * (1 - upright) + toe - heel + (kicking ? kicking.strike * 0.9 : 0), // sole first
+      -side * (0.12 + eased * 0.12 + (kicking ? kicking.strike * 0.7 : 0)),
       0,
       'YXZ',
     );

@@ -113,7 +113,8 @@ export function view(road, kit, group, stop, R) {
     320,
     road.green(stop.name, `Elevation ${stop.el} m`),
   );
-  for (let i = 0; i < 4; i++) person(kit, road.frame(stop.s + 12 + R() * 6, -7 - R() * 2, true, R() * 6), R);
+  for (let i = 0; i < 4; i++)
+    person(kit, road.frame(stop.s + 12 + R() * 6, -7 - R() * 2, true, R() * 6), R, false, true);
   if (stop.name === 'Babusar Top')
     gate(
       road,

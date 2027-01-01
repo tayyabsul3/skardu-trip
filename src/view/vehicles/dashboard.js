@@ -17,6 +17,11 @@ const LAYOUT = {
   pod: { radius: 0.06, dials: { speed: 0 }, plate: null },
 };
 
+/** Safari before 16 cannot draw round corners by itself. */
+CanvasRenderingContext2D.prototype.roundRect ??= function (x, y, width, height) {
+  this.rect(x, y, width, height);
+};
+
 const place = (geometry, material, x = 0, y = 0, z = 0) => {
   const mesh = new THREE.Mesh(geometry, material);
   mesh.position.set(x, y, z);

@@ -130,11 +130,11 @@ export class Sound {
 
     this.updateEngine(now, { engine, throttle, rpm: nitro ? rpm * 1.05 : rpm, closeUp, nitro });
 
-    const { jet, turbine, gain } = this.nitro;
-    glide(gain.gain, nitro ? volume.engine : 0, nitro ? 0.1 : 0.16);
-    glide(jet.filter.frequency, nitro ? 760 : 160, nitro ? 0.7 : 0.25);
-    for (const { voice, ratio } of turbine)
-      glide(voice.frequency, (nitro ? 760 + rpm * 0.03 : 380) * ratio, nitro ? 0.9 : 0.3);
+    const { gas, fire, beat, gain } = this.nitro;
+    glide(gain.gain, nitro ? volume.engine * 0.8 : 0, nitro ? 0.05 : 0.07);
+    glide(gas.filter.frequency, nitro ? 3400 : 1500, nitro ? 0.5 : 0.1); // opens up as the pressure builds
+    glide(fire.filter.frequency, nitro ? 380 + rpm * 0.05 : 260, 0.2);
+    glide(beat.frequency, clamp(rpm / 120, 12, 95), 0.08); // one stroke every second turn
 
     const rush = clamp(speed / 38);
     glide(this.wind.gain.gain, (rush ** 1.5 * 0.6 + wind * 0.07) * volume.nature, 0.5);
@@ -150,40 +150,35 @@ export class Sound {
   }
 
   /**
-   * Nitro: the engine itself pulls harder (see updateEngine), over a deep jet of air that opens up and a faint
-   * turbine that spools higher. No buzzing tones and no hiss.
+   * Nitro, in three layers under one tap: gas rushing out of the bottle (bright and airy), fire in the exhaust
+   * (rough, beating with the strokes of the engine) and the push you feel in the chest. The engine pulls harder on top,
+   * see updateEngine().
    */
   makeNitro() {
     const ctx = this.context;
     const gain = ctx.createGain();
     gain.gain.value = 0;
     gain.connect(this.effectsBus);
+    const layer = (buffer, type, frequency, q, level) => {
+      const loop = this.makeLoop(buffer, type, frequency, q);
+      loop.gain.disconnect();
+      loop.gain.gain.value = level;
+      loop.gain.connect(gain);
+      return loop;
+    };
+    const gas = layer(this.makeBuffer(2, brightNoise), 'bandpass', 2600, 0.7, 0.17);
+    const fire = layer(this.noiseBuffer, 'bandpass', 420, 0.9, 1.1);
+    const push = layer(this.noiseBuffer, 'lowpass', 120, 1.2, 1.5);
 
-    const jet = this.makeLoop(this.noiseBuffer, 'lowpass', 160, 0.8);
-    jet.gain.disconnect();
-    jet.gain.gain.value = 0.85;
-    const chest = ctx.createBiquadFilter(); // the part you feel more than hear
-    chest.type = 'peaking';
-    chest.frequency.value = 95;
-    chest.Q.value = 0.9;
-    chest.gain.value = 9;
-    jet.gain.connect(chest).connect(gain);
-
-    const soft = ctx.createBiquadFilter();
-    soft.type = 'lowpass';
-    soft.frequency.value = 1500;
-    const turbineLevel = ctx.createGain();
-    turbineLevel.gain.value = 0.02;
-    soft.connect(turbineLevel).connect(gain);
-    const turbine = [1, 1.012].map((ratio) => {
-      const voice = ctx.createOscillator();
-      voice.type = 'sine';
-      voice.frequency.value = 380 * ratio;
-      voice.connect(soft);
-      voice.start();
-      return { voice, ratio };
-    });
-    return { jet, turbine, gain };
+    // the fire flares up with every stroke
+    const beat = ctx.createOscillator();
+    beat.type = 'sawtooth';
+    beat.frequency.value = 40;
+    const depth = ctx.createGain();
+    depth.gain.value = 0.55;
+    beat.connect(depth).connect(fire.gain.gain);
+    beat.start();
+    return { gas, fire, push, beat, gain };
   }
 
   /**
@@ -305,17 +300,20 @@ export class Sound {
     if (this.context) this.shift = { way, at: this.context.currentTime };
   }
   nitroStart() {
-    this.tone(0, 0.5, 92, 36, 0.6, 0.012); // the kick in the back
-    this.puff(0, 0.7, 140, 900, 0.5);
+    this.puff(0, 0.09, 5200, 2400, 0.3, 'bandpass'); // the valve snaps open
+    this.tone(0, 0.42, 88, 38, 0.55, 0.008); // the kick in the back
+    this.puff(0.02, 0.75, 260, 2300, 0.55, 'bandpass'); // and everything rushes past
   }
   nitroEnd() {
-    // the valve lets the pressure go in a few soft beats
+    this.puff(0, 0.32, 4200, 1300, 0.26, 'bandpass'); // what is left in the pipe hisses out
+    // two soft pops in the exhaust
     for (const [delay, level] of [
-      [0, 0.34],
-      [0.085, 0.22],
-      [0.16, 0.12],
-    ])
-      this.puff(delay, 0.1, 900, 420, level, 'bandpass');
+      [0.1, 0.5],
+      [0.21, 0.32],
+    ]) {
+      this.tone(delay, 0.09, 150, 62, level, 0.003);
+      this.puff(delay, 0.07, 1100, 380, level * 0.7, 'bandpass');
+    }
   }
   menuTick() {
     this.tone(0, 0.09, 660, 590, 0.022, 0.008, this.alerts);
@@ -500,6 +498,11 @@ function softNoise(data) {
     const mix = i / overlap;
     data[i] = data[i] * mix + data[data.length - overlap + i] * (1 - mix);
   }
+}
+
+/** Even noise with its top end, for gas under pressure. */
+function brightNoise(data) {
+  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
 }
 
 /** Tyres on loose ground: a soft, low rush full of little stones. */

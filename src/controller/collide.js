@@ -11,7 +11,7 @@ const KERB = 1.6; // beside the tarmac, still level with it
 
 /** The deepest thing the bike is in at this spot, with the way out as { along, across }. */
 function touching(s, d) {
-  const { road, world, terrain } = game;
+  const { road, world, terrain, crowd } = game;
   if (Math.abs(d) < 1.3 && medianAt(world, s)) return null; // scraped along instead, see simulation.js
   const p = world.at(s, d);
   const { x, y, z, tx, tz } = p;
@@ -33,7 +33,7 @@ function touching(s, d) {
     const hit = solids.push(x, z, level, BIKE);
     if (hit) consider(inRoadTerms(hit));
   }
-  for (const item of [...road.obstaclesNear(s), ...rocksNear(s)]) {
+  for (const item of [...road.obstaclesNear(s), ...rocksNear(s), ...crowd.near(s)]) {
     const [along, across] = [s - item.s, d - item.d];
     const away = Math.hypot(along, across) || 0.01;
     const by = item.radius + BIKE - away;

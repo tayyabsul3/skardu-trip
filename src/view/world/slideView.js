@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { noise, rng, smooth } from '../../model/world.js';
 import { REACH } from '../../model/slides.js';
 import { Kit } from '../engine/kit.js';
-import { person } from './people.js';
+import { gatherings, person } from './people.js';
 import { kitMaterials } from './roadMaterials.js';
 import { at } from './townParts.js';
 
@@ -141,6 +141,7 @@ export class SlideView {
   addWarnings(materials) {
     const { slide } = this;
     const kit = new Kit(0);
+    gatherings.add((this.people = kit.people = []));
     const R = rng(slide.id);
     for (const way of [-1, 1]) {
       for (const d of [-6.4, -4.4, -2, 2, 4.4, 6.4]) {
@@ -188,6 +189,7 @@ export class SlideView {
   }
 
   remove() {
+    gatherings.delete(this.people);
     this.scene.remove(this.group);
     this.group.traverse((part) => part.geometry?.dispose());
   }

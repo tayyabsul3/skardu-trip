@@ -1,119 +1,152 @@
-// Low-poly villagers and goats
+// Villagers and goats
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const KAMEEZ = ['#e8e2d2', '#7b93a8', '#5a6b52', '#8a6f55', '#30343c', '#c9b893', '#a34b3a'];
 const SCARF = ['#d9d2c0', '#8c8475', '#a33b2e', '#4a4f52', '#c2a878', '#5d6b57'];
-const SKIN = ['#8d5f42', '#a3714f', '#77492f'];
-export function person(kit, base, R, sitting) {
-  kit.solidKind = 1;
-  buildPerson(kit, base, R, sitting);
-  kit.solidKind = 0;
-}
-function buildPerson(kit, base, R, sitting) {
-  // shalwar kameez, waistcoat, pakol or topi
-  const cloth = KAMEEZ[(R() * KAMEEZ.length) | 0];
-  const skin = SKIN[(R() * 3) | 0];
-  const y = sitting ? -0.42 : 0;
-  const waistcoat = R() < 0.55 ? ['#2e2a28', '#4b3a2c', '#39424a'][(R() * 3) | 0] : null;
-  const swing = (R() - 0.5) * 0.3;
-  const hatChance = R();
-  const Matrix4 = THREE.Matrix4;
-  const placed = (x, height, z, turnX = 0, turnZ = 0, scaleX = 1, scaleZ = 1) =>
-    base
-      .clone()
-      .multiply(
-        new Matrix4().compose(
-          new THREE.Vector3(x, height, z),
-          new THREE.Quaternion().setFromEuler(new THREE.Euler(turnX, 0, turnZ)),
-          new THREE.Vector3(scaleX, 1, scaleZ),
-        ),
-      );
-  const taper = (topRadius, bottomRadius, height, color, matrix, segments = 10) =>
-    kit.add(new THREE.CylinderGeometry(bottomRadius, topRadius, height, segments, 1), color, matrix);
-  for (const side of [-1, 1]) {
-    if (sitting) {
-      taper(0.085, 0.1, 0.46, cloth, placed(side * 0.1, 0.6, 0.23, Math.PI / 2));
-      taper(0.055, 0.09, 0.5, cloth, placed(side * 0.1, 0.33, 0.46));
-      kit.box(0.09, 0.07, 0.24, '#2a1d15', base, side * 0.1, 0.05, 0.5);
-    } else {
-      const footZ = side * swing * 0.3;
-      taper(0.06, 0.12, 0.8, cloth, placed(side * 0.1, 0.48, footZ * 0.5, -footZ));
-      kit.box(0.09, 0.07, 0.25, '#2a1d15', base, side * 0.1, 0.045, footZ + 0.04);
-    }
-    const armSwing = sitting ? -0.5 : -side * swing * 0.6;
-    const shoulderX = side * 0.235;
-    taper(
-      0.055,
-      0.07,
-      0.32,
-      cloth,
-      placed(shoulderX + side * 0.02, 1.27 + y, Math.sin(-armSwing) * 0.14, armSwing, side * 0.13),
-    );
-    taper(
-      0.05,
-      0.056,
-      0.3,
-      cloth,
-      placed(
-        shoulderX + side * 0.05,
-        1.0 + y,
-        Math.sin(-armSwing) * 0.36 + 0.02,
-        armSwing - 0.2,
-        side * 0.06,
-      ),
-    );
-    kit.sph(
-      0.048,
-      skin,
-      base,
-      shoulderX + side * 0.055,
-      0.83 + y,
-      Math.sin(-armSwing) * 0.5 + 0.06,
-      1.3,
-      0.8,
-    );
-  }
-  taper(0.27, 0.19, sitting ? 0.36 : 0.62, cloth, placed(0, sitting ? 0.66 : 0.86, 0, 0, 0, 1, 0.68), 14);
-  taper(0.185, 0.215, 0.36, waistcoat || cloth, placed(0, 1.28 + y, 0, 0, 0, 1, 0.62), 14);
-  kit.sph(0.215, waistcoat || cloth, base, 0, 1.45 + y, 0, 0.38, 0.62);
-  if (waistcoat) {
-    taper(0.2, 0.195, 0.16, waistcoat, placed(0, 1.05 + y, 0, 0, 0, 1, 0.7), 14);
-    kit.box(0.05, 0.42, 0.012, cloth, base, 0, 1.26 + y, 0.136);
-  }
-  taper(0.055, 0.052, 0.12, skin, placed(0, 1.54 + y, 0));
-  head(kit, base, 1.665 + y, { skin, scarf: hatChance < 0.5 ? SCARF[(hatChance * 12) | 0] : null, R });
+const VEST = ['#2e2a28', '#4b3a2c', '#39424a'];
+const CAP = ['#c9bda2', '#6b5a45', '#ece6d6'];
+const one = (R, list) => list[Math.floor(R() * list.length)];
+const rgb = (color) => new THREE.Color(color).toArray();
+
+/** Lists of people who belong to no stretch of road, such as those at a landslide. */
+export const gatherings = new Set();
+
+/** Somebody beside the road. They live in crowd.js. walks: free to stroll up and down, nothing keeps them here. */
+export function person(kit, base, R, sitting = false, walks = false) {
+  const cloth = one(R, KAMEEZ);
+  const look = {
+    cloth: rgb(cloth),
+    vest: rgb(R() < 0.55 ? one(R, VEST) : cloth),
+    skin: R(),
+    size: 0.94 + R() * 0.1,
+    beat: R() * 6.28,
+  };
+  const hat = R();
+  look.hat = hat < 0.5 ? 0 : hat < 0.85 ? 1 : 2; // wrapped, cap, bare
+  look.scarf = rgb(one(R, look.hat ? CAP : SCARF));
+  const e = base.elements;
+  const still = { phase: look.beat, stride: 0, wave: 0, head: 0, talk: 0, scared: 0 };
+  kit.people.push({
+    ...look,
+    ...still,
+    sits: sitting,
+    walks,
+    x: e[12],
+    y: e[13],
+    z: e[14],
+    yaw: Math.atan2(e[8], e[10]),
+  });
 }
 
-/** Faces are never drawn: heads are plain and round, or wrapped in a scarf. */
-function head(kit, base, y, { skin, scarf, R }) {
-  const ball = (color, height, z, width, tall, deep) =>
-    kit.add(
-      new THREE.SphereGeometry(1, 16, 12),
-      color,
-      base.clone().multiply(new THREE.Matrix4().makeScale(width, tall, deep).setPosition(0, height, z)),
+// ---------- their shape. Every corner knows its limb and its colour, see pose() in crowd.js
+const LIMB = { body: 0, leg: 1, arm: 3, fore: 5, head: 7 }; // + 1 on the right side
+const TONE = { cloth: 0, vest: 1, skin: 2, dark: 3, scarf: 4, cap: 5, hair: 6 };
+
+/** rough: for people further away. */
+function shape(sitting, rough = false) {
+  const sides = (count) => (rough ? Math.max(4, Math.ceil(count / 2)) : count);
+  const y = sitting ? -0.42 : 0;
+  const parts = [];
+  const add = (
+    geometry,
+    limb,
+    tone,
+    [x, height, z],
+    [turnX, turnZ] = [0, 0],
+    [wide, tall, deep] = [1, 1, 1],
+  ) => {
+    const part = geometry.index ? geometry.toNonIndexed() : geometry;
+    for (const name of ['uv', 'uv1']) part.deleteAttribute(name);
+    part.applyMatrix4(
+      new THREE.Matrix4().compose(
+        new THREE.Vector3(x, height, z),
+        new THREE.Quaternion().setFromEuler(new THREE.Euler(turnX, 0, turnZ)),
+        new THREE.Vector3(wide, tall, deep),
+      ),
     );
-  const ring = (radius, thickness, height, z, tilt) =>
-    kit.add(
-      new THREE.TorusGeometry(radius, thickness, 6, 18).rotateX(Math.PI / 2 + tilt),
-      scarf,
-      base.clone().multiply(new THREE.Matrix4().makeTranslation(0, height, z)),
+    const marks = new Float32Array(part.attributes.position.count * 2).map((_, i) => (i % 2 ? tone : limb));
+    parts.push(part.setAttribute('aPart', new THREE.BufferAttribute(marks, 2)));
+  };
+  /** A tube without ends. low and high are its radius at the bottom and at the top. */
+  const tube = (low, high, height, sides = 7) =>
+    new THREE.CylinderGeometry(high, low, height, sides, 1, true);
+  const ball = (around, rows) => new THREE.SphereGeometry(1, sides(around), rough ? 4 : rows);
+  const { body, leg, arm, fore, head } = LIMB;
+  for (const side of [-1, 1]) {
+    const right = side > 0 ? 1 : 0;
+    const shoe = () => new THREE.BoxGeometry(0.09, 0.07, 0.25);
+    if (sitting) {
+      add(tube(0.085, 0.1, 0.46), body, TONE.cloth, [side * 0.1, 0.6, 0.23], [Math.PI / 2, 0]);
+      add(tube(0.06, 0.09, 0.5), body, TONE.cloth, [side * 0.1, 0.33, 0.46]);
+      add(shoe(), body, TONE.dark, [side * 0.1, 0.05, 0.5]);
+    } else {
+      add(tube(0.065, 0.12, 0.8, 8), leg + right, TONE.cloth, [side * 0.1, 0.48, 0]);
+      add(shoe(), leg + right, TONE.dark, [side * 0.1, 0.045, 0.04]);
+    }
+    const reach = sitting ? 0.06 : 0;
+    add(tube(0.058, 0.074, 0.34), arm + right, TONE.cloth, [side * 0.255, 1.27 + y, 0], [0, side * 0.13]);
+    add(
+      tube(0.046, 0.06, 0.3),
+      fore + right,
+      TONE.cloth,
+      [side * 0.285, 1 + y, 0.02 + reach],
+      [-0.12, side * 0.05],
     );
-  if (scarf) {
-    // wound right round the head like desert travellers wear it, with a tail down the back
-    ball(scarf, y + 0.012, 0, 0.118, 0.142, 0.126);
-    ring(0.106, 0.022, y + 0.072, -0.004, 0.18);
-    ring(0.112, 0.02, y + 0.02, 0, -0.2);
-    ring(0.1, 0.034, y - 0.105, 0, 0.1);
-    kit.box(0.15, 0.3, 0.03, scarf, base, 0.03, y - 0.2, -0.135, 0, 0, 0.08);
-    return;
+    add(
+      ball(7, 5),
+      fore + right,
+      TONE.skin,
+      [side * 0.29, 0.83 + y, 0.05 + reach],
+      [0, 0],
+      [0.045, 0.062, 0.04],
+    );
   }
-  ball(skin, y, 0.004, 0.1, 0.122, 0.106);
-  ball('#1b1410', y + 0.026, -0.024, 0.098, 0.104, 0.096); // hair, only on top and at the back
-  if (R() < 0.7) {
-    const cap = ['#c9bda2', '#6b5a45', '#ece6d6'][(R() * 3) | 0];
-    kit.cyl(0.112, 0.06, cap, base, 0, y + 0.092, -0.006, 0.098, 16);
-  }
+  // one smooth outline from hem to neck: the long shirt, and a waistcoat over its upper half
+  const outline = (points) =>
+    new THREE.LatheGeometry(
+      points.map(([r, h]) => new THREE.Vector2(r, h)),
+      sides(14),
+    );
+  const hem = sitting ? 0.9 : 0.55;
+  const shirt = outline([
+    [sitting ? 0.235 : 0.262, hem],
+    [sitting ? 0.215 : 0.232, hem + 0.16],
+    [0.19, 1.0],
+    [0.186, 1.06],
+  ]);
+  add(shirt, body, TONE.cloth, [0, y, 0], [0, 0], [1, 1, 0.68]);
+  const chest = outline([
+    [0.199, 0.96],
+    [0.19, 1.06],
+    [0.205, 1.22],
+    [0.22, 1.36],
+    [0.205, 1.44],
+    [0.14, 1.495],
+    [0.058, 1.53],
+  ]);
+  add(chest, body, TONE.vest, [0, y, 0], [0, 0], [1, 1, 0.66]);
+  add(new THREE.BoxGeometry(0.05, 0.42, 0.014), body, TONE.cloth, [0, 1.25 + y, 0.138], [0.03, 0]);
+  add(tube(0.066, 0.05, 0.14), body, TONE.skin, [0, 1.55 + y, 0]);
+
+  // faces are never drawn: heads are plain and round, or wrapped in a scarf
+  const top = 1.665 + y;
+  const ring = (radius, thick) =>
+    new THREE.TorusGeometry(radius, thick, rough ? 3 : 5, sides(12)).rotateX(Math.PI / 2);
+  add(ball(12, 9), head, TONE.scarf, [0, top + 0.012, 0], [0, 0], [0.118, 0.142, 0.126]);
+  if (!rough) add(ring(0.106, 0.022), head, TONE.scarf, [0, top + 0.072, -0.004], [0.18, 0]);
+  if (!rough) add(ring(0.112, 0.02), head, TONE.scarf, [0, top + 0.02, 0], [-0.2, 0]);
+  add(ring(0.1, 0.034), head, TONE.scarf, [0, top - 0.105, 0], [0.1, 0]);
+  add(new THREE.BoxGeometry(0.15, 0.3, 0.03), head, TONE.scarf, [0.03, top - 0.2, -0.135], [0.08, 0]);
+  add(ball(12, 9), head, 7, [0, top, 0.004], [0, 0], [0.1, 0.122, 0.106]);
+  add(ball(11, 7), head, TONE.hair, [0, top + 0.026, -0.024], [0, 0], [0.098, 0.104, 0.096]);
+  add(new THREE.CylinderGeometry(0.098, 0.112, 0.06, sides(12)), head, TONE.cap, [0, top + 0.092, -0.006]);
+  return mergeGeometries(parts);
 }
+export const standingShape = () => shape(false);
+export const farShape = () => shape(false, true);
+export const sittingShape = () => shape(true);
+
 export function goat(kit, base, R) {
   kit.solidKind = 2;
   buildGoat(kit, base, R);

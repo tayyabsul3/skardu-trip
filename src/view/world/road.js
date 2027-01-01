@@ -1,12 +1,14 @@
 // The road itself: tarmac, bridges, and everything placed along the roadside
 import * as THREE from 'three';
 import { Solids } from './solids.js';
-import { std, canvasTex } from '../engine/gfx.js';
+import { std, canvasTex, shading } from '../engine/gfx.js';
 import { Kit, poolGeo } from '../engine/kit.js';
 import { rng, smooth, WIDE, HALF } from '../../model/world.js';
 import { buildPump } from './pump.js';
 import { URDU, URDU_FONT } from './signs.js';
 import { goat, person } from './people.js';
+import { placeShops } from '../../model/shops.js';
+import { shopHouse } from './shopHouses.js';
 import { dhaba, gate, mosque, view } from './buildings.js';
 import { buildLandmark, placeLandmarks, smokeSpot } from './landmarks.js';
 import { PowerLine } from './pylons.js';
@@ -22,6 +24,7 @@ import { buildSideStreet, findSideStreets } from './sideStreets.js';
 import { bendArrows, chooseFarms, farm, fruitStall, markerPosts } from './roadside.js';
 
 const CHUNK = 320; // length of one road chunk
+const ROUNDED = 0.035; // metres cut off every edge
 
 /** Furthest forward place at or before `distance` where the road is straight enough for a petrol pump. */
 function straightNear(world, distance) {
@@ -50,6 +53,7 @@ export class Road {
     this.smokes = this.landmarks.filter((site) => site.smoke).map((site) => smokeSpot(world, site));
     this.levelIndustry();
     this.sideStreets = findSideStreets(world);
+    this.shops = placeShops(world, this);
     this.makeFarms();
     this.water = buildWater(scene, world);
   }
@@ -180,7 +184,7 @@ export class Road {
     }
   }
   makeFarms() {
-    this.farms = chooseFarms(this.w, this.stops, rng(77));
+    this.farms = chooseFarms(this.w, this.stops.concat(this.shops), rng(77));
   }
   sign(key, width, height, paint) {
     let material = this.tex.get(key);
@@ -282,8 +286,12 @@ export class Road {
     roadMesh.receiveShadow = true;
     group.add(roadMesh);
     group.userData.rm = roadMesh;
-    const kit = new Kit();
+    const kit = new Kit(0); // rounded edges cost three times the triangles, and on small things you cannot see them
+    if (!shading.lite) kit.softFrom = 0.55;
+    kit.piece = 80;
+    kit.smallBelow = 0.75;
     kit.solids = [];
+    kit.people = [];
     const inBridge = (distance) =>
       world.r.bridges.find((bridge) => Math.abs(bridge[0] * world.step - distance) < bridge[1] + 4);
     for (const bridge of world.r.bridges) {
@@ -317,7 +325,13 @@ export class Road {
     yield;
     const solids = new Solids(kit.solids, this, start, end);
     this.scene.add(group);
-    return { g: group, detail, obstacles: this.obstacles, solids };
+    const people = kit.people.map((one) => ({ ...one, x: one.x + origin.x, z: one.z + origin.z }));
+    const small = group.children.filter((mesh) => mesh.userData.small);
+    for (const mesh of small) {
+      mesh.geometry.computeBoundingSphere();
+      mesh.castShadow &&= !shading.lite;
+    }
+    return { g: group, detail, obstacles: this.obstacles, solids, people, small };
   }
   isBridge(distance) {
     return this.w.r.bridges.some((bridge) => Math.abs(bridge[0] * this.w.step - distance) < bridge[1] + 6);
@@ -486,12 +500,20 @@ export class Road {
     // stops, towns
     for (const stop of this.stops) {
       if (stop.s < start || stop.s >= end) continue;
+      kit.bev = shading.lite ? 0 : ROUNDED; // you stand right beside these
       if (stop.type === 'fuel') buildPump(this, kit, group, stop, R);
       else if (stop.type !== 'view') dhaba(this, kit, group, stop, R);
       else view(this, kit, group, stop, R);
       if (stop.type === 'town' && stop.sz > 0.35) mosque(this, kit, stop, R);
       if (stop.name === 'Skardu')
         gate(this, kit, group, stop.s - 24, 'Welcome to Skardu', 'خوش آمدید سکردو', '#0b5a34');
+      kit.bev = 0;
+    }
+    for (const shop of this.shops) {
+      if (shop.s < start || shop.s >= end) continue;
+      kit.bev = shading.lite ? 0 : ROUNDED;
+      shopHouse(this, kit, group, shop, R);
+      kit.bev = 0;
     }
     for (const stop of this.stops) {
       if (stop.type === 'dhaba' || stop.type === 'fuel') continue;
@@ -568,7 +590,7 @@ export class Road {
           if (i < 0 || i > lastIndex || (i < index && ring > 4)) continue;
           // a street has far more in it than open country, so there the distance starts sooner
           const inTown = this.w.at((i + 0.5) * CHUNK).town > 0.5;
-          const detail = ring <= (inTown ? 2 : 3) && i >= index - 1;
+          const detail = ring <= (inTown ? 2 : 3) - (shading.lite ? 1 : 0) && i >= index - 1;
           if (isMissing(i, detail)) return { i, detail, steps: this.build(i, detail) };
         }
       return null;
@@ -587,6 +609,17 @@ export class Road {
       this.ch.set(i, value);
     }
     for (const i of this.ch.keys()) if (i < index - 5 || i > index + 10) this.drop(i);
+    this.hideSmall(this.w.at(distance));
+  }
+  /** Small things are only drawn where you can make them out. */
+  hideSmall({ x, z }) {
+    const reach = shading.lite ? 75 : 190;
+    for (const { g, small } of this.ch.values())
+      for (const mesh of small) {
+        const { center, radius } = mesh.geometry.boundingSphere;
+        const away = Math.hypot(g.position.x + center.x - x, g.position.z + center.z - z);
+        mesh.visible = away - radius < reach;
+      }
   }
   drop(i) {
     const entry = this.ch.get(i);

@@ -6,6 +6,7 @@ import { localStreet, regionAt, weighted } from '../../model/regions.js';
 import { BUILDERS, WIDTHS, barrow, parkedBike } from './townBuildings.js';
 import { onSideStreet } from './sideStreets.js';
 import { at, cable, pick, plot } from './townParts.js';
+import { showVehicleFrom } from '../vehicles/models.js';
 
 const FRONT = 9.4; // shop fronts, measured like every roadside distance
 const CLEAR_OF_ROAD = 11.4;
@@ -30,6 +31,7 @@ export function reservedRoom(road, distance, half, side) {
   const clash = (centre, room) => Math.abs(centre - distance) < room + half;
   if (road.sideStreets.some((street) => street.side === side && clash(street.s, street.half + 1.5)))
     return true;
+  if (side < 0 && road.shops.some((shop) => clash(shop.s, 4.4))) return true;
   return (
     road.stops.some(
       (stop) =>
@@ -125,6 +127,7 @@ function parkVehicle(road, group, model, distance, side, R) {
   const source = road.fleet?.find((vehicle) => vehicle.model === model);
   if (!source) return null;
   const copy = source.group.clone();
+  showVehicleFrom({ group: copy }, 0);
   copy.visible = true;
   for (const part of [...copy.children]) {
     if (part.material === road.materials.pools || part.isGroup)
@@ -173,7 +176,13 @@ function* kerbLife(road, kit, group, start, end, R, inBridge, obstacle) {
       }
       const crowd = Math.floor(R() * (1 + busy * 3.2));
       for (let i = 0; i < crowd; i++)
-        person(kit, road.frame(distance + R() * 6, side * (6.6 + R() * 2.2), true, R() * 6.28), R);
+        person(
+          kit,
+          road.frame(distance + R() * 6, side * (6.6 + R() * 2.2), true, R() * 6.28),
+          R,
+          false,
+          true,
+        );
     }
     if (R() < (street.bunting || 0) * town * 0.4) bunting(road, kit, distance, R);
   }

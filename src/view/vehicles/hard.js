@@ -1,5 +1,6 @@
 // Hard-surface helpers: chamfered solids with face-weighted normals, auto-smoothed extrusions, static merging
 import * as THREE from 'three';
+import { shading } from '../engine/gfx.js';
 import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
 const cache = new Map();
@@ -99,8 +100,47 @@ export const poly = (points) => {
   shape.closePath();
   return shape;
 };
+/**
+ * The same shape with fewer triangles: corners closer together than `cell` metres become one, and triangles that have
+ * no surface left are dropped. Takes and returns a geometry without an index.
+ */
+export function thin(geometry, cell) {
+  const { array } = geometry.attributes.position;
+  const count = array.length / 3;
+  const places = new Map();
+  const ids = new Uint32Array(count);
+  const sums = [];
+  for (let i = 0; i < count; i++) {
+    const [x, y, z] = [array[i * 3], array[i * 3 + 1], array[i * 3 + 2]];
+    const key = (Math.round(x / cell) * 8192 + Math.round(y / cell)) * 8192 + Math.round(z / cell);
+    let id = places.get(key);
+    if (id === undefined) places.set(key, (id = sums.push([0, 0, 0, 0]) - 1));
+    const sum = sums[id];
+    sum[0] += x;
+    sum[1] += y;
+    sum[2] += z;
+    sum[3]++;
+    ids[i] = id;
+  }
+  const kept = [];
+  for (let i = 0; i < count; i += 3)
+    if (ids[i] !== ids[i + 1] && ids[i + 1] !== ids[i + 2] && ids[i] !== ids[i + 2])
+      kept.push(i, i + 1, i + 2);
+  const result = new THREE.BufferGeometry();
+  for (const [name, { array: from, itemSize, normalized }] of Object.entries(geometry.attributes)) {
+    const to = new from.constructor(kept.length * itemSize);
+    kept.forEach((vertex, i) => {
+      for (let k = 0; k < itemSize; k++)
+        to[i * itemSize + k] =
+          name === 'position' ? sums[ids[vertex]][k] / sums[ids[vertex]][3] : from[vertex * itemSize + k];
+    });
+    result.setAttribute(name, new THREE.BufferAttribute(to, itemSize, normalized));
+  }
+  return result;
+}
+
 // collapse everything static under root into one mesh per material
-export function mergeStatic(root, keep = []) {
+export function mergeStatic(root, keep = [], cell = shading.lite ? 0.014 : 0.005) {
   root.updateMatrixWorld(true);
   const toLocal = root.matrixWorld.clone().invert();
   const byMaterial = new Map();
@@ -127,7 +167,7 @@ export function mergeStatic(root, keep = []) {
   walk(root);
   dead.forEach((object) => object.removeFromParent());
   for (const [material, parts] of byMaterial) {
-    const merged = new THREE.Mesh(mergeGeometries(parts), material);
+    const merged = new THREE.Mesh(thin(mergeGeometries(parts), cell), material);
     merged.castShadow = merged.receiveShadow = true;
     root.add(merged);
   }

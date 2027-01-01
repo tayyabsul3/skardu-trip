@@ -2,7 +2,7 @@
 import { gritAt } from '../model/regions.js';
 import * as THREE from 'three';
 import { clamp, lerp, smooth, WIDE } from '../model/world.js';
-import { U } from './engine/gfx.js';
+import { U, updateSunMap } from './engine/gfx.js';
 import { SET } from '../model/settings.js';
 import { SPEED_TO_KMH, damp, game, keys, pad } from '../model/state.js';
 import { camera, mirror, post, rearView, renderer, sound } from './stage.js';
@@ -292,6 +292,7 @@ export function render(dt) {
   });
   terrain.update(here, camera);
   road.update(trip.s);
+  game.crowd.update(dt, game);
   game.birds.update(dt, here, U.uNight.value, weather.cur.rain);
   game.contact.update();
   updateParticles(dt, pose, isParked());
@@ -299,6 +300,7 @@ export function render(dt) {
   updateSound(dt);
 
   renderer.info.reset();
+  updateSunMap(renderer, here.x, here.z);
   updateMirror(dt);
   updateRearView(pose.forward);
   post.comp.render(dt);

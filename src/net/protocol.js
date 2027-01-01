@@ -34,10 +34,12 @@ export const cleanName = (name) =>
     .slice(0, NAME_LENGTH) || 'Rider';
 
 export const cleanRider = (rider) => ({
-  name: cleanName(rider?.name),
+  name: cleanName(typeof rider?.name === 'string' ? rider.name : ''),
   bike: BIKE_KINDS.includes(rider?.bike) ? rider.bike : BIKE_KINDS[0],
-  tint: /^#[0-9a-f]{6}$/i.test(rider?.tint) ? rider.tint : '#a80f14',
-  pack: Array.isArray(rider?.pack) ? rider.pack.filter((item) => /^[a-z]{1,12}$/.test(item)).slice(0, 8) : [],
+  tint: typeof rider?.tint === 'string' && /^#[0-9a-f]{6}$/i.test(rider.tint) ? rider.tint : '#a80f14',
+  pack: Array.isArray(rider?.pack)
+    ? rider.pack.filter((item) => typeof item === 'string' && /^[a-z]{1,12}$/.test(item)).slice(0, 8)
+    : [],
 });
 
 /** The part of the plan that everyone in a room shares, or null when it makes no sense. */
@@ -90,8 +92,13 @@ const FIELDS = [...SMOOTH, ...STEPPED];
 
 export const packState = (state) => FIELDS.map((field) => Math.round(+state[field] * 1e4) / 1e4);
 export const unpackState = (list) => Object.fromEntries(FIELDS.map((field, i) => [field, list[i]]));
+/** Far more than riding ever gives. Without it a changed game could send numbers that break the others' picture. */
+const MOST = { s: 1e6, d: 5000, v: 300, rpm: 3e4, steer: 100, lean: 100, pitch: 100, heave: 1000, hour: 24 };
+const MOST_OTHER = 1e7;
 export const isState = (list) =>
-  Array.isArray(list) && list.length === FIELDS.length && list.every(Number.isFinite);
+  Array.isArray(list) &&
+  list.length === FIELDS.length &&
+  list.every((n, i) => Number.isFinite(n) && Math.abs(n) <= (MOST[FIELDS[i]] ?? MOST_OTHER));
 
 // ---------- the world everyone shares, see src/controller/together.js
 export function cleanWorld(world) {
@@ -107,7 +114,7 @@ export function cleanRace(race) {
   const { id, from = 0, to = 0, at = 0, time = 0, order = [] } = race || {};
   const whole = (n, most) => Number.isInteger(n) && n >= 0 && n < most;
   if (!RACE_STEPS.includes(race?.do) || !whole(id, 1e9) || !whole(from, 100) || !whole(to, 100)) return null;
-  if (!Number.isFinite(at) || !(time >= 0 && time < 36000)) return null;
+  if (!Number.isFinite(at) || !Number.isFinite(time) || time < 0 || time >= 36000) return null;
   if (!Array.isArray(order) || order.length > MAX_RIDERS || !order.every((n) => whole(n, 1e9))) return null;
   return { do: race.do, id, from, to, at, time, order };
 }
@@ -115,7 +122,8 @@ export function cleanRace(race) {
 /** How far a landslide has been cleared, 0 to 1. */
 export function cleanSlide(slide) {
   const { id, clear, helping } = slide || {};
-  if (!Number.isInteger(id) || id < 0 || id > 1e9 || !(clear >= 0 && clear <= 1)) return null;
+  if (!Number.isInteger(id) || id < 0 || id > 1e9 || !Number.isFinite(clear) || clear < 0 || clear > 1)
+    return null;
   return { id, clear, helping: helping === true };
 }
 
@@ -127,4 +135,4 @@ export const isTraffic = (list) =>
   Array.isArray(list) &&
   list.length % VEHICLE_FIELDS.length === 1 &&
   list.length <= 1 + MAX_VEHICLES * VEHICLE_FIELDS.length &&
-  list.every(Number.isFinite);
+  list.every((n) => Number.isFinite(n) && Math.abs(n) < 1e15);
