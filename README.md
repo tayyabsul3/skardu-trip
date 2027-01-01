@@ -2,7 +2,7 @@
 
 A motorbike game that runs in the browser. You ride the real road from Chakri Road in Rawalpindi to Skardu, alone or with up to three friends. The turns, hills and rivers come from real map data.
 
-**New to the code?** Read [docs/PROJECT.md](docs/PROJECT.md) first.
+**Want to help?** See [CONTRIBUTING.md](CONTRIBUTING.md). **New to the code?** Read [docs/PROJECT.md](docs/PROJECT.md) first.
 
 Run `npm install`, then `npm run dev` and open http://localhost:5247.
 
@@ -51,3 +51,8 @@ To add a car, add its measurements to `src/view/vehicles/carSpecs.js` and a line
 
 Test links: `?km=262&hour=17&wx=snow&month=0&route=kkh&bike=gs150`. These, and `?test`, use separate saves. Add `&mute` for silence.
 - Online: `render.yaml` tells [Render](https://render.com) how to build and run the game. Every push to the connected GitHub repository puts the new version online.
+- Website: `npm run site` builds the landing page (`site/`) and the solo game into `dist-site/`, for any static host. `.github/workflows/site.yml` puts it on GitHub Pages once the repository is public.
+
+## Licence
+
+Code: [MIT](LICENSE). Map data: © OpenStreetMap contributors, [ODbL](https://opendatacommons.org/licenses/odbl/).

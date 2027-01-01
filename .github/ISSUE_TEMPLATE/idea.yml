@@ -1,0 +1,16 @@
+name: Idea
+description: Something you would like in the game
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What is the idea, and why would it make the trip better?
+    validations:
+      required: true
+  - type: checkboxes
+    id: build
+    attributes:
+      label: Help
+      options:
+        - label: I would like to build this

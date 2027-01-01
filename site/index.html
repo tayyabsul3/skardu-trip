@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Skardu Trip: ride from Rawalpindi to Skardu in your browser</title>
+    <meta
+      name="description"
+      content="A free, open source motorbike game. Ride the real road from Rawalpindi to Skardu, alone or with up to three friends. No download."
+    />
+    <link rel="canonical" href="https://tayyabsul3.github.io/skardu-trip/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="Skardu Trip" />
+    <meta
+      property="og:description"
+      content="Ride the real road from Rawalpindi to Skardu in your browser. Free and open source."
+    />
+    <meta property="og:url" content="https://tayyabsul3.github.io/skardu-trip/" />
+    <meta property="og:image" content="https://tayyabsul3.github.io/skardu-trip/img/share.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <link
+      rel="icon"
+      href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='6' fill='%23214a4e'/><path d='M3 25 12 9l5 8 3-5 9 13z' fill='%23f1e6cf'/></svg>"
+    />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800;900&family=Noto+Nastaliq+Urdu:wght@700&display=swap"
+    />
+    <link rel="stylesheet" href="style.css" />
+  </head>
+  <body>
+    <header class="hero">
+      <picture>
+        <source media="(max-width: 700px)" srcset="img/hero-small.webp" />
+        <img
+          src="img/hero.webp"
+          width="2200"
+          height="1240"
+          fetchpriority="high"
+          alt="A loaded red motorbike leaning into a bend on a mountain road, green hills behind"
+        />
+      </picture>
+      <nav aria-label="Main">
+        <strong>Skardu Trip</strong>
+        <a href="#route">The road</a>
+        <a href="#friends">Friends</a>
+        <a href="#build">Contribute</a>
+        <a href="https://github.com/tayyabsul3/skardu-trip">GitHub</a>
+      </nav>
+      <div class="lead">
+        <h1>Ride from Rawalpindi to Skardu</h1>
+        <p>A motorbike game on the real road, in your browser. Free, open source, nothing to install.</p>
+        <div class="go">
+          <a class="play" href="play/">Play now</a>
+          <a class="second" href="https://skardu-trip.onrender.com/">Ride with friends</a>
+        </div>
+        <small>Needs a computer with a keyboard or gamepad.</small>
+      </div>
+    </header>
+    <div class="kerb" aria-hidden="true"></div>
+
+    <main>
+      <section id="route" class="sign">
+        <div class="board">
+          <h2>637 km, over a 4,173 m pass</h2>
+          <p lang="ur" dir="rtl">اسکردو</p>
+        </div>
+        <p class="wide">
+          The turns, hills and rivers come from real map data, at real size. The whole trip takes about six hours
+          of riding, and the game saves as you go.
+        </p>
+        <svg
+          id="profile"
+          role="img"
+          aria-label="Height of the road from Rawalpindi at 500 metres, over Babusar Top at 4,173 metres, down to Chilas and up to Skardu at 2,240 metres"
+        ></svg>
+        <p class="wide">
+          Babusar is shut by snow? Take the Karakoram Highway through Besham and Dasu instead. It is 745 km.
+        </p>
+      </section>
+
+      <section class="shots" aria-label="Pictures from the game">
+        <figure class="big">
+          <img src="img/indus.webp" width="1280" height="720" loading="lazy" alt="Poplars and bare hills beside the road" />
+          <figcaption>Poplars and bare rock on the way to Skardu</figcaption>
+        </figure>
+        <figure>
+          <img src="img/pindi.webp" width="1280" height="720" loading="lazy" alt="Shops with Urdu signs and a pothole in the road" />
+          <figcaption>Saddar, potholes included</figcaption>
+        </figure>
+        <figure>
+          <img src="img/naran.webp" width="1280" height="720" loading="lazy" alt="A hotel with red roofs and pine hills" />
+          <figcaption>Hotels in Naran</figcaption>
+        </figure>
+        <figure>
+          <img src="img/snow.webp" width="1280" height="720" loading="lazy" alt="Snow on the road and the poplars" />
+          <figcaption>January on the Karakoram Highway</figcaption>
+        </figure>
+        <figure>
+          <img src="img/night.webp" width="1280" height="720" loading="lazy" alt="Lit shop windows on a dark street" />
+          <figcaption>Abbottabad after dark</figcaption>
+        </figure>
+      </section>
+
+      <section class="ride">
+        <h2>Nothing rides by itself</h2>
+        <dl>
+          <div>
+            <dt>You do the riding</dt>
+            <dd>Steer, brake and change gear yourself. Leave the road whenever you like.</dd>
+          </div>
+          <div>
+            <dt>The trip wears you down</dt>
+            <dd>Watch petrol, warmth, hunger and sleep. Stop for chai, a dhaba meal or a night in a tent.</dd>
+          </div>
+          <div>
+            <dt>The mountains get a say</dt>
+            <dd>Landslides block the road in different places each day. Wait for the loader, or move rocks.</dd>
+          </div>
+          <div>
+            <dt>So do other drivers</dt>
+            <dd>Ride badly and they will tell you, in Pindi slang.</dd>
+          </div>
+        </dl>
+        <p class="keys">
+          <span><kbd>W</kbd> <kbd>S</kbd> go and brake</span>
+          <span><kbd>A</kbd> <kbd>D</kbd> steer</span>
+          <span><kbd>Shift</kbd> nitro</span>
+          <span><kbd>H</kbd> horn</span>
+          <span><kbd>E</kbd> stop</span>
+          <span><kbd>/</kbd> all keys</span>
+        </p>
+      </section>
+
+      <section id="friends" class="friends">
+        <img src="img/skardu.webp" width="1280" height="720" loading="lazy" alt="The bazaar in Skardu" />
+        <div>
+          <h2>Bring three friends</h2>
+          <p>
+            Open a room and send the link. You share one road, one weather and one radio. Talk by voice, tow a
+            friend who ran out of petrol, or kick them off their bike.
+          </p>
+          <a class="play" href="https://skardu-trip.onrender.com/">Open a room</a>
+          <small>The friends server sleeps when nobody plays. The first visit can take a minute.</small>
+        </div>
+      </section>
+
+      <section id="build" class="build">
+        <h2>Help build the road</h2>
+        <p class="wide">
+          Skardu Trip is open source: plain JavaScript and three.js, no framework. If you know these places, you
+          can help even without writing code.
+        </p>
+        <ul>
+          <li><b>Know a town?</b> Tell us what its bazaar really looks like.</li>
+          <li><b>Have a voice?</b> Record a driver's shout in Urdu, Punjabi, Pashto or Balti.</li>
+          <li><b>Write code?</b> Add a vehicle, a building, touch controls or a faster renderer.</li>
+          <li><b>Just play?</b> Report what broke, with the kilometre where it happened.</li>
+        </ul>
+        <div class="go">
+          <a class="play" href="https://github.com/tayyabsul3/skardu-trip/blob/main/CONTRIBUTING.md">How to contribute</a>
+          <a class="second" href="https://github.com/tayyabsul3/skardu-trip/issues">See open issues</a>
+        </div>
+      </section>
+    </main>
+    <div class="kerb" aria-hidden="true"></div>
+    <footer>
+      <p>
+        Roads and rivers © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap contributors</a>.
+        Heights from AWS Terrain Tiles. Every picture here is from the game.
+      </p>
+      <p><a href="https://github.com/tayyabsul3/skardu-trip">Code on GitHub</a></p>
+    </footer>
+    <script src="profile.js"></script>
+  </body>
+</html>

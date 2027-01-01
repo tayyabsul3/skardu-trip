@@ -1,0 +1,29 @@
+name: Bug
+description: Something broke or looks wrong
+labels: [bug]
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what did you expect?
+      description: A picture or clip helps a lot.
+    validations:
+      required: true
+  - type: input
+    id: where
+    attributes:
+      label: Where on the road?
+      placeholder: Near Besham, route, hour and weather if you know them
+  - type: input
+    id: system
+    attributes:
+      label: Browser, computer and graphics card
+      placeholder: Chrome on Windows 11, Intel UHD 620
+    validations:
+      required: true
+  - type: checkboxes
+    id: friends
+    attributes:
+      label: Riding with friends?
+      options:
+        - label: It happened in a room with friends

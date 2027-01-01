@@ -1,0 +1,17 @@
+name: Place
+description: Tell us what a town or stretch of road really looks like
+labels: [place]
+body:
+  - type: input
+    id: place
+    attributes:
+      label: Which place?
+    validations:
+      required: true
+  - type: textarea
+    id: look
+    attributes:
+      label: What does it look like, and what does the game get wrong?
+      description: Buildings, shops, colours, road, trees, food. Add only photos you took yourself, without people's faces.
+    validations:
+      required: true
