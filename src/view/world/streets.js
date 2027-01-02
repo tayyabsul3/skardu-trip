@@ -158,9 +158,10 @@ function* kerbLife(road, kit, group, start, end, R, inBridge, obstacle) {
       if (free && spot < busy * 0.16) {
         const model = pick(R, PARKED[style]);
         const vehicle = parkVehicle(road, group, model, distance, side, R);
-        if (vehicle)
-          for (let along = -vehicle.length / 2 + 1; along < vehicle.length / 2; along += 1.5)
-            obstacle(distance + along, side * 6.9, 0.8, 'vehicle');
+        if (vehicle) {
+          const size = { length: vehicle.length, halfWidth: vehicle.halfWidth + 0.08 }; // not parked quite straight
+          obstacle(distance, side * 6.9, 0.8, 'vehicle', size);
+        }
       } else if (
         free &&
         spot < busy * 0.34 &&

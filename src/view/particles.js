@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { smooth, HALF, WIDE } from '../model/world.js';
 import { U } from './engine/gfx.js';
+import { BIKE_SIZE } from '../model/room.js';
 import { game } from '../model/state.js';
 
 const DUST = [0.72, 0.6, 0.44];
@@ -52,7 +53,11 @@ function hitBurst({ forward }) {
   const { burst, here, particles } = game;
   if (!burst) return;
   game.burst = null;
-  const [x, y, z] = [here.x + forward.x * 0.9, here.y + 0.45, here.z + forward.z * 0.9];
+  const [x, y, z] = [
+    here.x + forward.x * BIKE_SIZE.length,
+    here.y + 0.45,
+    here.z + forward.z * BIKE_SIZE.length,
+  ];
   for (let i = 0; i < burst.amount; i++) {
     particles.emit(x, y, z, jitter(3), 0.8 + Math.random(), jitter(3), 0.3, 0.9, 0.3, DUST);
     if (burst.sparks)
@@ -74,7 +79,10 @@ function factorySmoke(dt) {
 export function updateParticles(dt, pose, parked) {
   const { trip, here, world, weather, particles, stop } = game;
   const { forward, right } = pose;
-  const rear = new THREE.Vector3(here.x, here.y + 0.12, here.z).addScaledVector(forward, -0.75);
+  const rear = new THREE.Vector3(here.x, here.y + 0.12, here.z).addScaledVector(
+    forward,
+    0.21 - BIKE_SIZE.length,
+  );
   particles.m.material.uniforms.uSh.value = game.sunlight;
   tyreDust(dt, pose, rear);
   factorySmoke(dt);

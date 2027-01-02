@@ -1,8 +1,9 @@
 // Riding with friends: joining a room, and showing the other riders on the road, the map and the HUD
 import * as THREE from 'three';
 import { track } from '../analytics.js';
+import { rideSpec } from '../model/garage.js';
 import { clamp, lerp, wrapAngle } from '../model/world.js';
-import { makeBike } from '../view/vehicles/bike.js';
+import { isCar, makeRide } from '../view/vehicles/ride.js';
 import { buildVehicle } from '../view/vehicles/models.js';
 import { U } from '../view/engine/gfx.js';
 import { SET } from '../model/settings.js';
@@ -47,10 +48,10 @@ function showCodeInAddress(code) {
 
 /** Go into the room written in the plan. Throws with a readable message when that fails. */
 export async function joinRoom(plan, create) {
-  const { route, month, hour, bike, tint, pack } = plan;
+  const { route, month, hour, bike, tuned, tint, pack } = plan;
   const room = new Room({
     code: plan.room,
-    me: { name: plan.rider, bike, tint, pack },
+    me: { name: plan.rider, bike, tuned: !!tuned, tint, pack },
     trip: { route, month, hour },
     create,
     on: {
@@ -62,6 +63,10 @@ export async function joinRoom(plan, create) {
         forgetVoice(rider);
         leftRace(rider);
         toast(`${rider.name} room se nikal gaye.`, 3000);
+      },
+      ride(rider) {
+        if (bodies.has(rider.id)) removeBody(rider.id); // drawn again as what they have now
+        toast(`${rider.name} ne gaari badal li: ${rideSpec(rider).name}.`, 3000);
       },
       voice: hearFriend,
       hit: (rider, kind, side, force) =>
@@ -285,10 +290,14 @@ function pickModel(body, distance) {
   const near = distance < (body.isNear ? DETAILED + 15 : DETAILED);
   body.isNear = near;
   if (near && !body.detailed) {
-    body.detailed = makeBike(rider.bike, rider.tint, rider.pack);
+    body.detailed = makeRide(rider);
     scene.add(body.detailed.root);
   } else if (!near && distance < VISIBLE && !body.simple) {
-    body.simple = buildVehicle({ model: 'bike', load: 'solo' }, rider.slot * 31 + 7, game.road).group;
+    body.simple = buildVehicle(
+      { model: isCar(rider.bike) ? rider.bike : 'bike', load: 'solo' },
+      rider.slot * 31 + 7,
+      game.road,
+    ).group;
     scene.add(body.simple);
   }
   if (body.detailed) body.detailed.root.visible = near;

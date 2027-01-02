@@ -1,6 +1,7 @@
 // Soft dark patches where vehicles stand on the road. The sun's shadow alone leaves them floating
 import * as THREE from 'three';
 import { game } from '../../model/state.js';
+import { BIKE_SIZE } from '../../model/room.js';
 import { friendModels } from '../../controller/friends.js';
 
 const MOST = 64;
@@ -45,7 +46,10 @@ export class ContactShadows {
   update() {
     const { bike, here, hop, traffic, crash } = game;
     this.count = 0;
-    if (!crash && !game.breakdown?.carried) this.add(bike.root, BIKE.width, BIKE.length, hop?.up || 0);
+    if (!crash && !game.breakdown?.carried)
+      bike.isCar
+        ? this.add(bike.root, BIKE_SIZE.half * 2 + 0.75, BIKE_SIZE.length * 2 + 0.7, hop?.up || 0)
+        : this.add(bike.root, BIKE.width, BIKE.length, hop?.up || 0);
     for (const model of friendModels()) this.add(model, BIKE.width, BIKE.length);
     for (const { group, halfWidth, length, fall } of traffic.active)
       if (!fall && Math.hypot(group.position.x - here.x, group.position.z - here.z) < RANGE)

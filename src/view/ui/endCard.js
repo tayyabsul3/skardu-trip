@@ -20,7 +20,7 @@ const number = (value, name) => `<div><b>${value}</b><span>${name}</span></div>`
 export function endCard({ trip, bike, distance, speed, stops, pictures }) {
   const { stats, stamps } = trip;
   const { title, reason } = titleOf(stats);
-  const possible = Object.keys(STAMPS).filter((place) => stops.includes(place));
+  const possible = Object.keys(STAMPS).filter((place) => stops.includes(place) || stamps[place]);
   const row = possible.map((place) =>
     stamps[place] ? stampPicture(place, stamps[place]) : `<div class="missing">${place}<br>Next time</div>`,
   );
@@ -29,6 +29,7 @@ export function endCard({ trip, bike, distance, speed, stops, pictures }) {
     number(stats.falls, stats.falls === 1 ? 'fall' : 'falls'),
     number(stats.closest === null ? 'none' : `${Math.round(stats.closest * 100)} cm`, 'closest pass'),
     number(stats.kicks, stats.kicks === 1 ? 'kick landed' : 'kicks landed'),
+    ...(stats.lifts ? [number(stats.lifts, stats.lifts === 1 ? 'person helped' : 'people helped')] : []),
     number(stats.chai, stats.chai === 1 ? 'cup of chai' : 'cups of chai'),
   ];
   const nights = trip.day - 1;
@@ -41,6 +42,7 @@ export function endCard({ trip, bike, distance, speed, stops, pictures }) {
     <h3>Stamps: ${Object.keys(stamps).length} of ${possible.length}</h3>
     <div class="stamps">${row.join('')}</div>
     ${pictures.length ? `<div class="shots">${pictures.join('')}</div>` : ''}
-    <button class="big">Plan another trip</button>
+    <button class="big stay">Stay in Skardu</button>
+    <button class="act again"><b>Plan another trip</b></button>
   </div>`;
 }

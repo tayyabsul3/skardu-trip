@@ -8,6 +8,12 @@ import { Music } from './music.js';
 const FADE = 0.35; // seconds for switching music or effects on and off
 const STROKES = 16;
 const STROKES_PER_SECOND = 20; // in the recorded loop. A four-stroke single fires every second turn
+/** The note under the engine while nitro runs: strength of the stroke itself and of each overtone. */
+const NITRO_TONES = new Float32Array([0, 0.35, 0.6, 0.4, 0.5, 0.2, 0.22, 0.08, 0.08]);
+const NITRO_LEVEL = 0.1;
+/** The gas itself: a deep rumble you feel, and a wide hiss that pulses. */
+const NITRO_RUMBLE = { pitch: 62, level: 0.42 };
+const NITRO_HISS = { pitch: 3000, level: 1.5, pulse: 2.1 };
 /** What the exhaust and tank bring out: [frequency, narrowness, decibels]. */
 const PIPE = [
   [95, 0.9, 7],
@@ -22,7 +28,8 @@ const WHILE_TALKING = 0.45; // game volume while a friend talks
 
 export class Sound {
   constructor() {
-    this.volume = { master: 0.8, music: 0.6, effects: 1, engine: 1, nature: 1, alerts: 1 };
+    this.strokes = 0.5;
+    this.volume = { master: 0.2, music: 0.05, effects: 1, engine: 1.25, nature: 0.9, alerts: 0.55 };
     this.nextBird = 0;
   }
 
@@ -130,12 +137,6 @@ export class Sound {
 
     this.updateEngine(now, { engine, throttle, rpm: nitro ? rpm * 1.05 : rpm, closeUp, nitro });
 
-    const { gas, fire, beat, gain } = this.nitro;
-    glide(gain.gain, nitro ? volume.engine * 0.8 : 0, nitro ? 0.05 : 0.07);
-    glide(gas.filter.frequency, nitro ? 3400 : 1500, nitro ? 0.5 : 0.1); // opens up as the pressure builds
-    glide(fire.filter.frequency, nitro ? 380 + rpm * 0.05 : 260, 0.2);
-    glide(beat.frequency, clamp(rpm / 120, 12, 95), 0.08); // one stroke every second turn
-
     const rush = clamp(speed / 38);
     glide(this.wind.gain.gain, (rush ** 1.5 * 0.6 + wind * 0.07) * volume.nature, 0.5);
     glide(this.wind.filter.frequency, 220 + rush * 520 + Math.sin(now * 0.4) * 50 * wind, 0.5);
@@ -150,35 +151,44 @@ export class Sound {
   }
 
   /**
-   * Nitro, in three layers under one tap: gas rushing out of the bottle (bright and airy), fire in the exhaust
-   * (rough, beating with the strokes of the engine) and the push you feel in the chest. The engine pulls harder on top,
-   * see updateEngine().
+   * Nitro is heard in the engine: one clean, round note under it, in tune with its strokes, so the same bike sounds
+   * bigger. No hiss, no pops and nothing rough. updateEngine() plays it.
    */
   makeNitro() {
     const ctx = this.context;
+    const note = ctx.createOscillator();
+    note.setPeriodicWave(ctx.createPeriodicWave(new Float32Array(NITRO_TONES.length), NITRO_TONES));
+    note.frequency.value = 40;
+    const filter = ctx.createBiquadFilter();
+    filter.type = 'lowpass';
+    filter.frequency.value = 300;
     const gain = ctx.createGain();
     gain.gain.value = 0;
-    gain.connect(this.effectsBus);
-    const layer = (buffer, type, frequency, q, level) => {
-      const loop = this.makeLoop(buffer, type, frequency, q);
-      loop.gain.disconnect();
-      loop.gain.gain.value = level;
-      loop.gain.connect(gain);
-      return loop;
-    };
-    const gas = layer(this.makeBuffer(2, brightNoise), 'bandpass', 2600, 0.7, 0.17);
-    const fire = layer(this.noiseBuffer, 'bandpass', 420, 0.9, 1.1);
-    const push = layer(this.noiseBuffer, 'lowpass', 120, 1.2, 1.5);
+    note.connect(filter).connect(gain).connect(this.effectsBus);
+    note.start();
 
-    // the fire flares up with every stroke
-    const beat = ctx.createOscillator();
-    beat.type = 'sawtooth';
-    beat.frequency.value = 40;
+    // a low note that wavers, roughened by the deepest part of the noise
+    const rumble = ctx.createGain();
+    rumble.gain.value = 0;
+    const deep = ctx.createOscillator();
+    deep.type = 'triangle';
+    deep.frequency.value = NITRO_RUMBLE.pitch;
+    deep.connect(rumble);
+    rumble.connect(this.effectsBus);
+    deep.start();
+    const rough = this.makeLoop(this.noiseBuffer, 'lowpass', 110, 1.2);
+
+    const hiss = this.makeLoop(this.noiseBuffer, 'bandpass', NITRO_HISS.pitch, 0.35);
+    const pulse = ctx.createOscillator();
     const depth = ctx.createGain();
-    depth.gain.value = 0.55;
-    beat.connect(depth).connect(fire.gain.gain);
-    beat.start();
-    return { gas, fire, push, beat, gain };
+    pulse.frequency.value = NITRO_HISS.pulse;
+    depth.gain.value = 0;
+    pulse.connect(depth).connect(hiss.gain.gain);
+    const waver = ctx.createGain();
+    waver.gain.value = 7;
+    pulse.connect(waver).connect(deep.frequency);
+    pulse.start();
+    return { note, filter, gain, rumble, rough, hiss, depth };
   }
 
   /**
@@ -212,6 +222,11 @@ export class Sound {
    * A gear change is heard in the engine itself, never as a click. Up: the throttle closes, the revs sink,
    * then the engine pulls again from lower down. Down: a short blip, then it settles higher.
    */
+  /** fires: strokes per turn of the crank, pace: how fast it turns. See model/garage.js */
+  setEngine({ fires, pace }) {
+    this.strokes = fires * pace;
+  }
+
   updateEngine(now, { engine, throttle, rpm, closeUp, nitro }) {
     const { way, at } = this.shift;
     const since = now - at;
@@ -232,14 +247,24 @@ export class Sound {
     }
     const glide = (param, value, time) => param.setTargetAtTime(value, now, time);
     const loudness =
-      (0.1 + load * 0.1) * (closeUp ? 1.15 : 1) * level * (nitro ? 1.45 : 1) * this.volume.engine;
+      (0.1 + load * 0.1) * (closeUp ? 1.15 : 1) * level * (nitro ? 1.2 : 1) * this.volume.engine;
     glide(this.engine.gain.gain, engine ? loudness : 0, clutchIn ? 0.05 : 0.09);
-    glide(this.engine.source.playbackRate, revs / 120 / STROKES_PER_SECOND, quickness);
+    glide(this.engine.source.playbackRate, (revs * this.strokes) / 60 / STROKES_PER_SECOND, quickness);
     glide(
       this.engine.filter.frequency,
-      260 + load * 900 + revs * 0.12 + (nitro ? 420 : 0),
+      260 + load * 900 + revs * 0.12 + (nitro ? 150 : 0),
       clutchIn ? 0.05 : 0.12,
     );
+    const { note, filter, gain, rumble, rough, hiss, depth } = this.nitro;
+    const blow = engine && nitro ? this.volume.engine : 0;
+    const swing = blow ? 0.07 : 0.05; // it bites at once and is cut off just as fast
+    glide(rumble.gain, NITRO_RUMBLE.level * blow, swing);
+    glide(rough.gain.gain, NITRO_RUMBLE.level * 1.6 * blow, swing);
+    glide(hiss.gain.gain, NITRO_HISS.level * blow, swing);
+    glide(depth.gain, NITRO_HISS.level * 0.45 * blow, swing);
+    glide(note.frequency, Math.min((revs * this.strokes) / 60, 130), quickness);
+    glide(filter.frequency, nitro ? 650 : 240, nitro ? 0.45 : 0.15); // it opens up slowly
+    glide(gain.gain, engine && nitro ? NITRO_LEVEL * level * this.volume.engine : 0, nitro ? 0.16 : 0.13);
   }
 
   /** A few notes now and then, heard best when you ride slowly or stop. */
@@ -299,21 +324,11 @@ export class Sound {
   gearChange(way = 1) {
     if (this.context) this.shift = { way, at: this.context.currentTime };
   }
+  /** A soft push from below as it begins. It ends by itself: the note under the engine fades, see updateEngine(). */
   nitroStart() {
-    this.puff(0, 0.09, 5200, 2400, 0.3, 'bandpass'); // the valve snaps open
-    this.tone(0, 0.42, 88, 38, 0.55, 0.008); // the kick in the back
-    this.puff(0.02, 0.75, 260, 2300, 0.55, 'bandpass'); // and everything rushes past
-  }
-  nitroEnd() {
-    this.puff(0, 0.32, 4200, 1300, 0.26, 'bandpass'); // what is left in the pipe hisses out
-    // two soft pops in the exhaust
-    for (const [delay, level] of [
-      [0.1, 0.5],
-      [0.21, 0.32],
-    ]) {
-      this.tone(delay, 0.09, 150, 62, level, 0.003);
-      this.puff(delay, 0.07, 1100, 380, level * 0.7, 'bandpass');
-    }
+    const { engine } = this.volume;
+    this.tone(0, 0.45, 120, 52, 0.55 * engine, 0.01); // the kick
+    this.puff(0, 0.5, 900, 5200, 0.3 * engine, 'bandpass'); // the valve opens
   }
   menuTick() {
     this.tone(0, 0.09, 660, 590, 0.022, 0.008, this.alerts);
@@ -498,11 +513,6 @@ function softNoise(data) {
     const mix = i / overlap;
     data[i] = data[i] * mix + data[data.length - overlap + i] * (1 - mix);
   }
-}
-
-/** Even noise with its top end, for gas under pressure. */
-function brightNoise(data) {
-  for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
 }
 
 /** Tyres on loose ground: a soft, low rush full of little stones. */

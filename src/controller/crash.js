@@ -16,6 +16,7 @@ import { say } from './chatter.js';
  */
 export const CRASH_SPEED = { wall: 12, vehicle: 18, obstacle: 18, brush: 13 };
 const LIE_STILL = 3.4; // seconds until the rider is standing again
+const CAR_STILL = 2.1; // a car only has to be straightened out
 const SHOUT_AFTER = 1.1; // seconds until the driver you hit finds words
 /** Share of your speed the bike keeps sliding with. */
 const SLIDES = { vehicle: 0.45, wall: 0.6, fight: 0.65, slide: 0.85 };
@@ -29,6 +30,17 @@ const MESSAGES = {
   stall: 'Rehri wale chacha ka hisaab baaqi hai.',
   slide: 'Mor pe raftaar zyada thi, tyre nikal gaya. Aahista, jani.',
   fight: 'Utho jani, badla lena hai!',
+  animal: 'Bakri ne bhi side nahi di.',
+};
+
+const CAR_MESSAGES = {
+  wall: 'Bumper gaya. Denting wala khush ho jayega.',
+  vehicle: 'Thok diya! Insurance thi na, jani?',
+  tree: 'Darakht 1, gaari 0.',
+  rock: 'Pathar ne bonnet khol diya.',
+  pole: 'WAPDA ka khamba tha, yaar!',
+  stall: 'Rehri wale chacha ka hisaab baaqi hai.',
+  fight: 'Gaari ghoom gayi. Seedhi karo, badla lena hai!',
   animal: 'Bakri ne bhi side nahi di.',
 };
 
@@ -70,7 +82,7 @@ export function updateCrash(dt) {
   const furthest = Math.max(limit, Math.abs(from.d)); // never pulled back towards the road
   trip.d = clamp(trip.d, -furthest, furthest);
   if (moveSolid(from, trip)) crash.speed *= 0.3;
-  if (crash.time > LIE_STILL && !crash.recovering) {
+  if (crash.time > (game.bike.isCar ? CAR_STILL : LIE_STILL) && !crash.recovering) {
     crash.recovering = true;
     const { kind } = crash;
     fadeThrough(() => {
@@ -78,7 +90,8 @@ export function updateCrash(dt) {
       trip.fatigue = clamp(trip.fatigue + 0.05);
       passHours(0.15);
       getBackOn(trip.d, crash.heading);
-      toast(MESSAGES[kind] || 'Kapray jhaaro, scene on hai.', 3000);
+      const words = game.bike.isCar ? CAR_MESSAGES : MESSAGES;
+      toast(words[kind] || 'Kapray jhaaro, scene on hai.', 3000);
     });
   }
 }

@@ -90,6 +90,7 @@ function truckArt(seed) {
 let sharedMaterials;
 const vmats = () =>
   (sharedMaterials ||= {
+    solid: patch(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.75 }), { key: 'base' }),
     c: patch(
       new THREE.MeshPhysicalMaterial({
         vertexColors: true,
@@ -644,7 +645,7 @@ export function showVehicleFrom({ group, dents }, metres) {
     if (part.isMesh) part.geometry = (metres > FAR_AWAY && farOf.get(near)) || near;
   }
 }
-/** Returns { group, length, halfWidth, big, bike } */
+/** Returns { group, length, halfWidth, height, big, bike } */
 export function buildVehicle({ model, load }, seed, road) {
   const group = new THREE.Group();
   const kit = new Kit(0.03);
@@ -665,6 +666,7 @@ export function buildVehicle({ model, load }, seed, road) {
   if (shading.lite) kit.cell = 0.045;
   kit.build(group, solid, glow, paints);
   addFarShapes(group);
+  const height = new THREE.Box3().setFromObject(group).max.y;
   const add = (name, parts, visible) => {
     const people = new THREE.Group();
     Object.assign(people, { name, visible });
@@ -682,7 +684,7 @@ export function buildVehicle({ model, load }, seed, road) {
       }
   }
 
-  if (shape.unlit) return { group, big: false, ...shape };
+  if (shape.unlit) return { group, height, big: false, ...shape };
   const beam = road.pool(shape.bike ? 3.4 : 5.5, shape.bike ? 11 : 15, '#ffe2b0', shape.bike ? 0.5 : 0.8);
   beam.position.set(0, 0.12, shape.lamps.front - (shape.bike ? 5.4 : 7.2));
   group.add(beam);
@@ -691,5 +693,5 @@ export function buildVehicle({ model, load }, seed, road) {
     underglow.position.set(0, 0.1, 0.6);
     group.add(underglow);
   }
-  return { group, big: false, bike: false, ...shape };
+  return { group, height, big: false, bike: false, ...shape };
 }

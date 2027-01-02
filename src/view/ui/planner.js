@@ -1,4 +1,5 @@
-import { BIKES } from '../vehicles/bike.js';
+import { rideSpec } from '../../model/garage.js';
+import { RidePicker, lastRide, rememberRide } from './ridePicker.js';
 import { SET, keep } from '../../model/settings.js';
 import { plannerMap } from './plannerMap.js';
 import { CODE_LENGTH, MAX_RIDERS, cleanName, newCode, readCode } from '../../net/protocol.js';
@@ -19,7 +20,13 @@ const MONTHS = [
   ['October', 9],
 ];
 const MONTH_NOTES = ['Snow, passes shut', 'Blossom, cold nights', 'Green, monsoon rain', 'Golden poplars'];
-const TINT = ['#b3141a', '#1b2f9c', '#15171b', '#0d5a44', '#c9c5b8', '#c96a12'];
+/** Towns a trip can begin in, and how long the whole road takes on a CG 125 without a stop, as measured.
+ * Bends decide the pace, so a faster machine saves little. */
+const STARTS = {
+  babusar: ['Pindi', 'Abbottabad', 'Naran', 'Chilas'],
+  kkh: ['Pindi', 'Besham', 'Chilas', 'Jaglot'],
+};
+const HOURS = { babusar: 2.3, kkh: 2.9 };
 const NAME_KEY = 'skardu-rider-name';
 
 /** friends: null for a solo ride, or { code, look(code) } to ride in a room. */
@@ -34,8 +41,7 @@ export async function planner(element, onGo, onBack, friends = null) {
   const choice = {
     month: 6,
     route: 'babusar',
-    bike: 'cg125',
-    tint: TINT[0],
+    ...lastRide(),
     pack: ['jacket', 'thermos', 'tools', 'raincoat'],
     start: 'Pindi',
     hour: 5.5,
@@ -46,6 +52,18 @@ export async function planner(element, onGo, onBack, friends = null) {
   let found = null; // the friend's room, once the code has been checked
   let codeNote = '';
   const open = () => choice.month >= 5 && choice.month <= 9;
+  /** What a ride from there takes you in real time, with a few stops. */
+  const timeFrom = ({ bike, tuned }, road, place) => {
+    const from = road.towns.find(({ n }) => n === place)?.km ?? 0;
+    const share = 1 - from / road.km.at(-1);
+    const quicker = Math.min(1.12, Math.max(0.8, (rideSpec({ bike, tuned }).top / 105) ** 0.3));
+    const minutes = (HOURS[choice.route] * 60 * share * 1.12) / quicker; // and a few stops
+    const text =
+      minutes < 75
+        ? `${Math.round(minutes / 5) * 5} min`
+        : `${(Math.round(minutes / 15) / 4).toLocaleString()} h`;
+    return `${Math.round(road.km.at(-1) - from)} km, about ${text}`;
+  };
   const lengthOf = (route) => Math.round(R[route].km.at(-1));
   const option = (group, value, t, note, selected, disabled) =>
     `<button class="opt ${selected ? 'on' : ''}" data-${group}="${value}" aria-pressed="${!!selected}" ${disabled ? 'disabled' : ''}><b>${t}</b><span>${note}</span></button>`;
@@ -87,18 +105,22 @@ export async function planner(element, onGo, onBack, friends = null) {
     return `<section>${field('riderName', 'Your name', name, 16)}</section>
       <section>${field('roomCode', 'Room code', code, CODE_LENGTH + 3)}<p class="note">${note}</p></section>`;
   };
+  const picker = new RidePicker(choice);
+  const close = () => {
+    cancelAnimationFrame(frameRequest);
+    picker.close();
+  };
   const draw = () => {
     const typing = side.contains(document.activeElement) && document.activeElement.id;
     if (!open()) choice.route = 'kkh';
     const y = side.scrollTop;
+    if (!STARTS[choice.route].includes(choice.start)) choice.start = 'Pindi';
     const tripHtml = `<section><h2>When are you going?</h2><div class="opts" style="grid-auto-flow:row;grid-template-columns:1fr 1fr">${MONTHS.map(([label, month], i) => option('month', month, label, MONTH_NOTES[i], choice.month === month)).join('')}</div></section>
-    <section><h2>Which road?</h2><div class="opts">${option('route', 'babusar', 'Babusar Pass', open() ? `${lengthOf('babusar')} km, over 4,000 m` : 'Closed by snow', choice.route === 'babusar', !open())}${option('route', 'kkh', 'Karakoram Highway', `${lengthOf('kkh')} km, along the Indus`, choice.route === 'kkh')}</div></section>`;
+    <section><h2>Which road?</h2><div class="opts">${option('route', 'babusar', 'Babusar Pass', open() ? `${lengthOf('babusar')} km, over 4,000 m` : 'Closed by snow', choice.route === 'babusar', !open())}${option('route', 'kkh', 'Karakoram Highway', `${lengthOf('kkh')} km, along the Indus`, choice.route === 'kkh')}</div></section>
+    <section><h2>Start from</h2><div class="opts two">${STARTS[choice.route].map((place) => option('start', place, place, timeFrom(choice, R[choice.route], place), choice.start === place)).join('')}</div></section>`;
     side.innerHTML = `${friendsHtml()}${found ? '' : tripHtml}
-    <section><h2>Your bike</h2><div class="opts">${Object.entries(BIKES)
-      .map(([key, bike]) => option('bike', key, bike.name, bike.tag, choice.bike === key))
-      .join(
-        '',
-      )}</div><div class="sw">${TINT.map((color) => `<button data-tint="${color}" class="${choice.tint === color ? 'on' : ''}" style="background:${color}" aria-label="Paint ${color}"></button>`).join('')}</div></section>
+    <section><h2>Your ride</h2>${picker.standHtml()}
+      ${picker.cardsHtml()}${picker.paintHtml()}</section>
     <section><h2>Gears</h2><div class="opts">${option('gears', 'auto', 'Automatic', 'Changes by itself', SET.gears !== 'manual')}${option('gears', 'manual', 'Manual', 'You change with I and O', SET.gears === 'manual')}</div></section>
     <section><h2>Pack 4 things (${choice.pack.length}/4)</h2><div class="packs">${Object.entries(ITEMS)
       .map(([key, i]) =>
@@ -114,6 +136,7 @@ export async function planner(element, onGo, onBack, friends = null) {
       .join('')}</div></section>
     ${found ? '' : `<section><h2>Leave at</h2><div class="opts">${option('hour', 5.5, '5:30 am', 'Beat the traffic', choice.hour === 5.5)}${option('hour', 9, '9:00 am', 'After nashta', choice.hour === 9)}${option('hour', 16, '4:00 pm', 'Into the sunset', choice.hour === 16)}</div></section>`}
     <div class="go"><button class="big" data-go="new" ${friends && code && !found ? 'disabled' : ''}>${found ? 'Join the ride' : friends ? 'Open the room' : 'Start the ride'}</button></div>`;
+    picker.attach(side);
     side.scrollTop = y;
     if (typing) {
       const input = side.querySelector(`#${typing}`);
@@ -122,7 +145,7 @@ export async function planner(element, onGo, onBack, friends = null) {
     }
   };
   element.querySelector('.bk').onclick = () => {
-    cancelAnimationFrame(frameRequest);
+    close();
     element.hidden = true;
     onBack();
   };
@@ -131,27 +154,26 @@ export async function planner(element, onGo, onBack, friends = null) {
     if (!button) return;
     const data = button.dataset;
     if (data.go) {
+      rememberRide(choice);
       if (!friends) {
-        cancelAnimationFrame(frameRequest);
+        close();
         return onGo({ ...choice });
       }
       if (!name.trim()) return side.querySelector('#riderName').focus();
-      cancelAnimationFrame(frameRequest);
+      close();
       return onGo({ ...choice, rider: cleanName(name), room: found ? code : newCode() }, !found);
     }
     if (data.gears) {
       SET.gears = data.gears;
       keep();
     }
+    if (data.start) choice.start = data.start;
     if (data.month) choice.month = +data.month;
     if (data.route) {
       choice.route = data.route;
       openedAt = performance.now();
     }
-    if (data.bike) {
-      choice.bike = data.bike;
-    }
-    if (data.tint) choice.tint = data.tint;
+    picker.pick(data);
     if (data.hour) choice.hour = +data.hour;
     if (data.item)
       choice.pack = choice.pack.includes(data.item)
@@ -176,6 +198,7 @@ export async function planner(element, onGo, onBack, friends = null) {
   const paint = () => {
     frameRequest = requestAnimationFrame(paint);
     map.draw(choice.route, (performance.now() - openedAt) / 2200);
+    picker.draw();
   };
   draw();
   paint();

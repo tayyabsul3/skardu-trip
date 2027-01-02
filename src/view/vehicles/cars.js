@@ -11,6 +11,7 @@ const SHOULDER = 0.07; // radius of the edge between the sides and the bonnet
 const ROUND = 2.5; // shape of the corners seen from above: 2 is an ellipse, more is squarer
 const CROWN = 0.035; // how far the bonnet, boot and roof bulge
 const LAMP_GLASS = '#aeb6bc';
+const half2 = (half) => half * 2 - 0.5;
 const steps = (from, to, count) => Array.from({ length: count + 1 }, (_, i) => lerp(from, to, i / count));
 
 /** Height at x of an outline given as [x, ...values], straight between its points. */
@@ -120,7 +121,9 @@ class Body {
       axle + arch + 0.001,
     ]);
     const clear = (z) => axles.every((axle) => Math.abs(z - axle) > arch + 0.03);
-    const side = [...steps(front + nose, back - end, 12).filter(clear), ...bends]
+    const { hollow, screen, rear } = this.spec;
+    const sills = hollow ? [screen[0], rear[0]] : [];
+    const side = [...steps(front + nose, back - end, 12).filter(clear), ...bends, ...sills]
       .filter((z) => z > front + nose && z < back - end)
       .sort((a, b) => a - b);
     const outline = [
@@ -139,11 +142,58 @@ class Body {
         const [x, y, z] = this.skin(point, this.top(point.z));
         return mirrored([x * (1 - row), y + CROWN * (1 - (1 - row) ** 2) * clamp(x / this.half), z]);
       };
-      sheet(kit, outline, [0, 0.12, 0.3, 0.6, 1], lid, color, 'c');
+      const LID = [0, 0.12, 0.3, 0.6, 1];
+      if (!hollow) {
+        sheet(kit, outline, LID, lid, color, 'c');
+        continue;
+      }
+      // someone sits inside: only a narrow sill under the windows
+      sheet(
+        kit,
+        outline.filter(({ z }) => z <= screen[0]),
+        LID,
+        lid,
+        color,
+        'c',
+      );
+      sheet(
+        kit,
+        outline.filter(({ z }) => z >= rear[0]),
+        LID,
+        lid,
+        color,
+        'c',
+      );
+      sheet(
+        kit,
+        outline.filter(({ z }) => z >= screen[0] && z <= rear[0]),
+        [0, 0.06, 0.12],
+        lid,
+        TRIM,
+        0,
+      );
     }
     // the dark inside, seen through the wheel arches
     const { ground, hood, L } = this.spec;
     const height = hood[0] - ground - 0.12;
+    if (hollow) {
+      // room to sit: only the engine bay and the boot are filled
+      const fill = (from, to) =>
+        kit.box(
+          half2(this.half),
+          height,
+          to - from,
+          '#0d0e0f',
+          IDENTITY,
+          0,
+          ground + height / 2,
+          (from + to) / 2,
+        );
+      fill(-L * 0.43, screen[0] + 0.05);
+      fill(Math.max(rear[0] - 0.1, axles[1] - 0.25), L * 0.43);
+      kit.box(half2(this.half), 0.05, L * 0.7, '#17181a', IDENTITY, 0, ground + 0.06, 0);
+      return;
+    }
     kit.box(this.half * 2 - 0.5, height, L * 0.86, '#0d0e0f', IDENTITY, 0, ground + height / 2, 0);
   }
 
@@ -347,7 +397,7 @@ function buildNose(body, spec, color, bumperColor) {
   // lamps: dark housing, silver bowl, and the bulb that shines at night
   body.band('front', inset(lamps, 1.05, 1.16), lampY, 0.006, '#15171a', 0);
   body.band('front', lamps, lampY, 0.014, LAMP_GLASS, 'm');
-  body.band('front', inset(lamps, 0.55, 0.5), lampY, 0.02, '#fff6e2', 1);
+  body.band('front', inset(lamps, 0.55, 0.5), lampY, 0.02, '#fff6e2', spec.hollow ? 'h' : 1);
   const corner = lamps.at(-1)[0];
   if (spec.indicators === 'bumper')
     body.band(
@@ -430,7 +480,7 @@ function buildTail(body, spec, color, bumperColor) {
     tailY,
     0.02,
     '#e01808',
-    1,
+    spec.hollow ? 'r' : 1,
   );
   body.band(
     'rear',
@@ -523,14 +573,16 @@ function buildSides(body, spec, color, R) {
   }
 }
 
-export function buildCar(kit, name, R) {
-  const spec = CARS[name];
-  const color = pick(R, spec.colors);
-  const bumperColor = R() < (spec.blackBumper || 0) ? TRIM : color;
+/** own: for the car you drive yourself, { color, ...changes to the numbers }. Its wheels turn, so they are built apart. */
+export function buildCar(kit, name, R, own = null) {
+  const spec = own ? { ...CARS[name], ...own, hollow: true } : CARS[name];
+  const color = own ? own.color : pick(R, spec.colors);
+  const bumperColor = !own && R() < (spec.blackBumper || 0) ? TRIM : color;
   const body = new Body(kit, spec);
   const { front, back, half } = body;
-  for (const x of [-half + 0.1, half - 0.1])
-    for (const z of body.axles) vwheel(kit, x, z, spec.r, spec.r * 0.62, spec.wheels);
+  if (!own)
+    for (const x of [-half + 0.1, half - 0.1])
+      for (const z of body.axles) vwheel(kit, x, z, spec.r, spec.r * 0.62, spec.wheels);
   body.build(color);
   const cabin = buildCabin(kit, spec, color);
   buildNose(body, spec, color, bumperColor);
@@ -545,6 +597,7 @@ export function buildCar(kit, name, R) {
     luggage(kit, R, spec.H, spec.screen[1] + 0.25, spec.rear[1] - 0.12, cabin.width(1) - 0.05);
   const lampX = ((spec.lamps[0][0] + spec.lamps.at(-1)[0]) / 2) * half;
   return {
+    ...(own && { body, spec }),
     length: spec.L,
     halfWidth: half,
     lamps: { x: lampX, front, back, y: spec.lampY, rearY: spec.tailY, built: true },

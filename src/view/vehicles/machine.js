@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { std, coat, canvasTex, patch } from '../engine/gfx.js';
 import { clamp, lerp } from '../../model/world.js';
+import { dressHeavyBike } from './heavyBikes.js';
 import { makeDashboard } from './dashboard.js';
 import { rbox, loft, fabric } from './rider.js';
 
@@ -532,6 +533,50 @@ const SPEC = {
     },
   },
 };
+const HEAVY_PIPE = {
+  head: SPEC.gs150.pipe.head,
+  can: [
+    [440, 744],
+    [360, 716],
+    [270, 664],
+    [165, 596],
+  ],
+};
+const named = (text, poly) => ({ poly, text: [[text, 610, 448, 21, '#ffffff', '#10151c']] });
+const SWOOSH = ['#e6e9ec', [470, 486], [560, 462], [690, 452], [664, 474], [560, 486], [500, 500]];
+const sidePanel = (text, stripe) => ({
+  ...SPEC.gs150.panel,
+  art: {
+    poly: [[stripe, [326, 560], [420, 528], [446, 540], [380, 584], [350, 590]]],
+    text: [[text, 402, 592, 15, '#f2f4f6']],
+  },
+});
+Object.assign(SPEC, {
+  cb150: {
+    ...SPEC.gs150,
+    tint: '#b3141a',
+    tank: { ...SPEC.gs150.tank, w: 0.31, art: named('CB 150F', [['#15171b', ...SWOOSH.slice(1)]]) },
+    panel: sidePanel('150F', '#c9ccd0'),
+    light: 'square',
+  },
+  trk502: {
+    ...SPEC.gs150,
+    tint: '#c9c5b8',
+    fat: 1.3,
+    tank: { ...SPEC.gs150.tank, w: 0.35, b: 0.09, art: named('TRK 502', [['#8e1519', ...SWOOSH.slice(1)]]) },
+    panel: sidePanel('502', '#8e1519'),
+    pipe: { ...HEAVY_PIPE, r: [0.026, 0.062] },
+  },
+  gsxr600: {
+    ...SPEC.gs150,
+    tint: '#1b2f9c',
+    fat: 1.55,
+    bare: true, // no crash guard
+    tank: { ...SPEC.gs150.tank, w: 0.34, b: 0.085, art: named('GSX-R', [SWOOSH]) },
+    panel: sidePanel('600', '#e6e9ec'),
+    pipe: { ...HEAVY_PIPE, r: [0.026, 0.058] },
+  },
+});
 export const TINTS = Object.fromEntries(Object.entries(SPEC).map(([index, side]) => [index, side.tint]));
 
 export function buildMachine(kind, tint, name) {
@@ -544,7 +589,7 @@ export function buildMachine(kind, tint, name) {
   const paintColor = tint || spec.tint;
   const frame = new THREE.Group();
   const steer = new THREE.Group();
-  const isGs150 = kind === 'gs150';
+  const isGs150 = !spec.spokes; // and the newer bikes, which share its parts
   const isCd70 = kind === 'cd70';
   const chrome = std('#d3d6d9', 0.13, 1);
   const dark = std('#15161a', 0.5, 0.25);
@@ -584,7 +629,9 @@ export function buildMachine(kind, tint, name) {
     const PROFILE_STEPS = 20;
     for (let i = 0; i <= PROFILE_STEPS; i++) {
       const angle = (i / PROFILE_STEPS) * Math.PI * 2;
-      profile.push(new THREE.Vector2(0.272 + Math.cos(angle) * width * 1.08, Math.sin(angle) * width));
+      profile.push(
+        new THREE.Vector2(0.272 + Math.cos(angle) * width * 1.08, Math.sin(angle) * width * (spec.fat || 1)),
+      );
     }
     wheelGroup.add(M(new THREE.LatheGeometry(profile, 44).rotateZ(Math.PI / 2), rubber));
     for (let i = 0; i < 44; i++) {
@@ -1527,7 +1574,13 @@ export function buildMachine(kind, tint, name) {
   steer.add(M(new THREE.CylinderGeometry(0.03, 0.034, 0.03, 24), chrome));
   steer.children.at(-1).position.copy(onBars(0, 0.79, -0.475));
   steer.children.at(-1).rotation.x = Math.PI / 2;
-  const dashboard = makeDashboard(spec.dash, { at: onBars, handlebar: steer, dark, chrome });
+  const dashboard = makeDashboard(spec.dash, {
+    at: onBars,
+    handlebar: steer,
+    dark,
+    chrome,
+    scales: spec.fat ? 'heavy' : 'bike',
+  });
   // bars, grips, levers, mirrors, cables
   const barM = isCd70 || isGs150 ? dark : chrome;
   const mirrorChrome = coat('#b9c7d1', { metalness: 1, roughness: 0.03 });
@@ -1669,27 +1722,30 @@ export function buildMachine(kind, tint, name) {
         24,
       ),
     );
+  const extras = { kind, frame, steer, onBars, body, M, paint, paintColor, dark, chrome, lensM };
+  if (spec.fat) dressHeavyBike(extras);
   // crash guard, a must on the Karakoram
-  frame.add(
-    curve(
-      [
-        vec(-0.05, 0.53, -0.3),
-        vec(-0.2, 0.55, -0.34),
-        vec(-0.3, 0.49, -0.34),
-        vec(-0.31, 0.37, -0.29),
-        vec(-0.21, 0.285, -0.2),
-        vec(0, 0.27, -0.15),
-        vec(0.21, 0.285, -0.2),
-        vec(0.31, 0.37, -0.29),
-        vec(0.3, 0.49, -0.34),
-        vec(0.2, 0.55, -0.34),
-        vec(0.05, 0.53, -0.3),
-      ],
-      0.0115,
-      isGs150 ? dark : chrome,
-      80,
-    ),
-  );
+  if (!spec.bare)
+    frame.add(
+      curve(
+        [
+          vec(-0.05, 0.53, -0.3),
+          vec(-0.2, 0.55, -0.34),
+          vec(-0.3, 0.49, -0.34),
+          vec(-0.31, 0.37, -0.29),
+          vec(-0.21, 0.285, -0.2),
+          vec(0, 0.27, -0.15),
+          vec(0.21, 0.285, -0.2),
+          vec(0.31, 0.37, -0.29),
+          vec(0.3, 0.49, -0.34),
+          vec(0.2, 0.55, -0.34),
+          vec(0.05, 0.53, -0.3),
+        ],
+        0.0115,
+        isGs150 ? dark : chrome,
+        80,
+      ),
+    );
   return {
     B: frame,
     steer,

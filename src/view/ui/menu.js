@@ -184,6 +184,7 @@ export class Menu {
         : [
             ['resume', 'Resume', api.where()],
             room && ['invite', 'Copy invite link', `Room ${room}. ${api.roomSummary()}`],
+            ['vehicle', 'Change vehicle', api.ride()],
             ['save', 'Save game', 'Three slots'],
             LOAD_ITEM,
             ['map', 'Trip map', 'Route and checkpoints'],
@@ -333,6 +334,8 @@ export class Menu {
       this.api.leaveRoom();
       return this.draw();
     }
+    if (go === 'vehicle' && this.api.cannotChange())
+      return (button.querySelector('span').textContent = this.api.cannotChange());
     if (go) return this.api[go]();
     if (!id || this.page !== 'settings') return;
 

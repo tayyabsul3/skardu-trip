@@ -352,8 +352,9 @@ export class Road {
   }
 
   *props(kit, group, start, end, R, inBridge, index) {
-    const obstacle = (distance, side, radius, kind) =>
-      this.obstacles.push({ s: distance, d: side + Math.sign(side) * WIDE, radius, kind });
+    // size: { length, halfWidth } for something long, such as a parked car
+    const obstacle = (distance, side, radius, kind, size) =>
+      this.obstacles.push({ s: distance, d: side + Math.sign(side) * WIDE, radius, kind, ...size });
     const world = this.w;
     const place = {};
     // white/black parapet blocks wherever the ground drops away

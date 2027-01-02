@@ -4,6 +4,7 @@ import { U } from '../view/engine/gfx.js';
 import { drive } from '../model/ride.js';
 import { SET } from '../model/settings.js';
 import { SPEED_TO_KMH, damp, game, keys, pad } from '../model/state.js';
+import { BIKE_SIZE, roomFor } from '../model/room.js';
 import { sound } from '../view/stage.js';
 import { pulseNitro, showGearChange, toast } from '../view/ui/hud.js';
 import { track } from '../analytics.js';
@@ -78,9 +79,9 @@ function enginePower() {
 }
 
 function rideBike(dt, controls) {
-  const { trip, motion, here, world, plan, bikeSpec, weather } = game;
+  const { trip, motion, here, world, bikeSpec, weather } = game;
   const nodding = smooth(0.75, 1, trip.fatigue);
-  const result = drive(motion, trip, world, bikeSpec, plan.bike, dt, {
+  const result = drive(motion, trip, world, bikeSpec, dt, {
     throttle: controls.throttle,
     brake: controls.brake,
     steer: controls.steer,
@@ -131,14 +132,15 @@ function hitPothole(from) {
   rumble(force * 0.8, 110);
 }
 
-const MEDIAN_ROOM = 0.62; // half the barrier and half the bike
+const medianRoom = () => 0.26 + BIKE_SIZE.half; // half the barrier and half of what you ride
 /** The barrier on GT Road cannot be crossed, only scraped along. before: side of the road a moment ago. */
 function scrapeMedian(before) {
   const { trip, motion, world } = game;
   if (!medianAt(world, trip.s)) return;
   const side = Math.sign(before) || -1;
-  if (trip.d * side >= MEDIAN_ROOM) return;
-  trip.d = side * MEDIAN_ROOM;
+  const room = medianRoom();
+  if (trip.d * side >= room) return;
+  trip.d = side * room;
   const into = trip.v * Math.sin(Math.abs(motion.heading));
   if (motion.heading * side < 0)
     motion.heading = Math.cos(motion.heading) > 0 ? side * 0.03 : side * (Math.PI - 0.03);
@@ -192,36 +194,49 @@ function hitSolid(from) {
 }
 
 /** share: of the width you have in common with the vehicle, 0 to 1. Less than this is a hit along its side. */
-const GRAZE = { share: 0.55, aside: 0.22, deep: 0.3, throws: 27 };
+const GRAZE = { share: 0.55, aside: 14, deep: 0.3, throws: 27 }; // aside: metres per second you are pushed at
 /** How much of your width is in the vehicle's way: 1 in the middle of it, 0 when you only just touch. */
-const inTheWay = (vehicle) => 1 - Math.abs(game.trip.d - vehicle.d) / (vehicle.halfWidth + 0.36);
+const inTheWay = (vehicle) => 1 - Math.abs(game.trip.d - vehicle.d) / (vehicle.halfWidth + BIKE_SIZE.half);
 
 /**
  * Bike and vehicle never share the same space, however slowly they meet. Along its side you are pushed aside and keep
- * rolling, only in front of it or behind it you are stopped. Returns true for a hit along the side.
+ * rolling, only in front of it or behind it you are stopped. A bike that lies on the road is held back the same way.
  */
-function keepApart(vehicle) {
-  const { trip, motion } = game;
-  const reach = vehicle.halfWidth + 0.36;
-  const length = vehicle.length / 2 + 0.96;
+function keepApart(vehicle, dt) {
+  const { trip, motion, crash } = game;
+  const { reach, length } = roomFor(vehicle, { heading: motion.heading, down: !!crash });
   const [along, across] = [trip.s - vehicle.s, trip.d - vehicle.d];
   const room = reach - Math.abs(across);
-  const grazing = inTheWay(vehicle) < GRAZE.share;
-  if (room <= 0 || Math.abs(along) >= length) return grazing;
+  if (room <= 0 || Math.abs(along) >= length) return;
   const from = { s: trip.s, d: trip.d };
-  if (grazing || room < length - Math.abs(along) - 1)
-    trip.d += (Math.sign(across) || 1) * Math.min(room, GRAZE.aside); // a few frames, not a jump
-  else {
-    const way = Math.sign(along) || -1;
-    trip.s = vehicle.s + way * length;
-    const pace = vehicle.speed * vehicle.dir;
-    if (Math.cos(motion.heading) > 0)
-      trip.v = Math.max(0, way < 0 ? Math.min(trip.v, pace) : Math.max(trip.v, pace));
-    else if (way > 0) trip.v = 0; // riding back towards it
-    if (way * vehicle.dir > 0) vehicle.speed = Math.min(vehicle.speed, Math.max(0, trip.v * vehicle.dir));
+  const grazing = inTheWay(vehicle) < GRAZE.share;
+  if (grazing || room < length - Math.abs(along) - 1) {
+    const side = Math.sign(across) || 1;
+    trip.d += side * Math.min(room, GRAZE.aside * dt); // a few frames, not a jump
+    moveSolid(from, trip);
+    // a wall on your other side: then the vehicle has to give way
+    const stuck = Math.min(room, GRAZE.aside * dt) - (trip.d - from.d) * side;
+    if (stuck > 0.01) game.traffic.nudge(vehicle, -side * stuck);
+    return;
   }
+  const way = Math.sign(along) || -1;
+  const ranIntoYou = way * vehicle.dir > 0 && vehicle.owner === null && length - Math.abs(along) < 1;
+  if (ranIntoYou)
+    vehicle.s = trip.s - way * length; // it stops, you are not pushed into the next one
+  else trip.s = vehicle.s + way * length;
+  const pace = vehicle.speed * vehicle.dir;
+  if (Math.cos(motion.heading) > 0)
+    trip.v = Math.max(0, way < 0 ? Math.min(trip.v, pace) : Math.max(trip.v, pace));
+  else if (way > 0) trip.v = 0; // riding back towards it
+  if (crash) crash.speed = Math.min(crash.speed, trip.v);
+  if (way * vehicle.dir > 0) vehicle.speed = Math.min(vehicle.speed, Math.max(0, trip.v * vehicle.dir));
   moveSolid(from, trip);
-  return grazing;
+}
+
+/** After everything has moved: out of every vehicle, not only the one that was hit first. */
+function keepOutOfTraffic(dt) {
+  if (game.hop?.up > JUMPED_OVER) return;
+  for (const vehicle of game.traffic.active) keepApart(vehicle, dt);
 }
 
 const DAMAGE = { from: 3.5, full: 24 }; // closing speeds in metres per second
@@ -244,7 +259,7 @@ function hitTraffic(dt) {
   const { trip, traffic, motion } = game;
   const pace = trip.v * Math.cos(motion.heading); // along the road, negative when you ride back
   const over = game.hop?.up > JUMPED_OVER;
-  const event = traffic.update(dt, { ...trip, v: pace, d: over ? -60 : trip.d });
+  const event = traffic.update(dt, { ...trip, v: pace, d: over ? -60 : trip.d, heading: motion.heading });
   if (event?.hit) {
     const { vehicle } = event;
     const side = Math.sign(trip.d - vehicle.d) || -1;
@@ -257,10 +272,8 @@ function hitTraffic(dt) {
     if (falls && (!grazing || game.hitCooldown <= 0)) {
       damage(vehicle, closing, pace);
       if (!vehicle.fall) vehicle.halt = 5;
-      keepApart(vehicle);
       return startCrash('vehicle', side);
     }
-    keepApart(vehicle);
     if (game.hitCooldown > 0) return;
     game.hitCooldown = grazing ? 0.7 : 1.4;
     if (closing < 1.5) return;
@@ -325,16 +338,20 @@ function noticeOffRoad(dt, controls) {
   }
 }
 
+const REVERSE = { speed: 5.5, turn: 0.55, after: 0.12, start: 1.1 }; // a car has a gear for it
 const WALK = { speed: 1.8, turn: 1.3, after: 0.2, start: 0.35 }; // start: seconds to get going
 /** Feet on the ground: hold the brake to push the bike backwards, or steer to turn it away from something. */
 function walkBike(dt, controls) {
   const { trip, motion } = game;
   game.blocked = Math.max(0, (game.blocked || 0) - dt);
+  const isCar = game.bikeSpec.kind === 'car';
+  const { speed, turn, after, start } = isCar ? REVERSE : WALK;
   const back = trip.v < 0.05 && held('brake') && !controls.throttle;
   game.standing = back ? (game.standing || 0) + dt : 0;
   if (trip.v < 1 && (back || game.blocked))
-    motion.heading = wrapAngle(motion.heading + controls.steer * WALK.turn * dt);
-  const pace = (game.walking = WALK.speed * clamp((game.standing - WALK.after) / WALK.start));
+    motion.heading = wrapAngle(motion.heading + controls.steer * turn * (isCar && back ? -1 : 1) * dt);
+  const pace = (game.walking = speed * clamp((game.standing - after) / start));
+  if (isCar && back) motion.steerAngle = lerp(motion.steerAngle, controls.steer * 0.3, damp(dt, 8));
   if (!pace) return;
   const from = { s: trip.s, d: trip.d };
   trip.s -= Math.cos(motion.heading) * pace * dt;
@@ -351,6 +368,7 @@ export function waitAtRoadside(dt) {
   if (game.crash) {
     updateCrash(dt);
     traffic.update(dt, trip, true);
+    keepOutOfTraffic(dt);
     return;
   }
   game.leaving = null;
@@ -365,7 +383,8 @@ export function waitAtRoadside(dt) {
   for (const part of ['lean', 'steerAngle', 'pitch', 'heave', 'accel', 'brake', 'slip', 'loose'])
     motion[part] *= Math.exp(-dt * 5);
   Object.assign(motion, { leanRate: 0, rpm: lerp(motion.rpm, 1300, damp(dt, 4)), gear: 1 });
-  traffic.update(dt, { ...trip, d: -20 });
+  traffic.update(dt, trip); // they see you standing there and go round
+  keepOutOfTraffic(dt);
 }
 
 const LONGEST_STEP = 1 / 60;
@@ -391,13 +410,14 @@ function step(dt) {
     game.boosting = false;
     updateCrash(dt);
     game.traffic.update(dt, game.trip, true);
+    keepOutOfTraffic(dt);
     return;
   }
   const controls = readControls();
   const waiting = gettingOn(dt);
   if (waiting || waitsForStart())
     Object.assign(controls, { boost: false }, waitsForStart() && { throttle: 0, brake: 1 });
-  if (controls.boost !== !!game.boosting) controls.boost ? sound.nitroStart() : sound.nitroEnd();
+  if (controls.boost && !game.boosting) sound.nitroStart();
   game.boosting = controls.boost;
   game.boost = game.cheats.fast ? 1 : clamp(game.boost + (controls.boost ? -NITRO.use : NITRO.refill) * dt);
 
@@ -417,6 +437,7 @@ function step(dt) {
   }
   if (!game.crash) touchFriends(dt);
   if (!game.crash) hitTraffic(dt);
+  keepOutOfTraffic(dt);
   if (!game.crash) watchManners(dt);
   noticeOffRoad(dt, controls);
   noteRide(dt);

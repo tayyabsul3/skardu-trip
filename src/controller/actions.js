@@ -18,6 +18,7 @@ import { toggleMic } from './voice.js';
 import { playAction } from './gestures.js';
 import { firstHelp } from './breakdown.js';
 import { getUnstuck } from './crash.js';
+import { dropOff, takeLift } from './jobs.js';
 
 function setGears(mode) {
   if (SET.gears === mode) return;
@@ -102,6 +103,7 @@ const RIDING = {
     if (firstHelp()) return;
     if (game.trip.v < 1 && slideHere()) return; // held down: you are moving rocks, see landslides.js
     if (game.stuck > 1) getUnstuck();
+    else if (dropOff() || takeLift()) return;
     else if (game.place?.state === 'here') arriveAt(game.place.stop);
     else if (game.trip.fuel <= 0) askForPetrol();
   },

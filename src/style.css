@@ -159,6 +159,95 @@ kbd {
 .sw button.on {
   box-shadow: 0 0 0 3px var(--teal);
 }
+.opts.two {
+  grid-auto-flow: row;
+  grid-template-columns: 1fr 1fr;
+}
+.stand canvas {
+  display: block;
+  width: 100%;
+  aspect-ratio: 768 / 400;
+  border-radius: 12px;
+  background: #e4dcc4;
+  cursor: grab;
+  touch-action: pan-y;
+}
+.stand canvas:active {
+  cursor: grabbing;
+}
+.bars4 {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 6px 18px;
+  margin: 12px 0;
+  font-size: 13px;
+}
+.bars4 div {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 2px 8px;
+}
+.bars4 em {
+  font-style: normal;
+  opacity: 0.7;
+}
+.bars4 i {
+  grid-row: 2;
+  grid-column: 1 / -1;
+  height: 5px;
+  border-radius: 3px;
+  background: var(--line);
+  overflow: hidden;
+}
+.bars4 i b {
+  display: block;
+  height: 100%;
+  background: var(--rust);
+  transition: width 0.3s;
+}
+#plan h3,
+#garage h3 {
+  margin: 14px 0 7px;
+  font-size: 14px;
+  font-weight: 600;
+}
+.rides {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+.ride {
+  display: flex;
+  flex-direction: column;
+  padding: 0 0 8px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  overflow: hidden;
+  text-align: left;
+  line-height: 1.25;
+}
+.ride img {
+  width: 100%;
+  aspect-ratio: 228 / 138;
+  background: #e4dcc4;
+}
+.ride img:not([src]) {
+  visibility: hidden;
+}
+.ride b {
+  padding: 6px 8px 0;
+  font-size: 14px;
+}
+.ride span {
+  padding: 1px 8px 0;
+  font-size: 12px;
+  opacity: 0.75;
+}
+.ride.on {
+  border-color: var(--teal);
+  box-shadow: 0 0 0 1.5px var(--teal);
+  background: rgba(29, 74, 76, 0.1);
+}
 #plan .go {
   position: sticky;
   bottom: 0;
@@ -182,6 +271,67 @@ kbd {
 }
 .big:hover {
   background: #9b3b20;
+}
+/* the garage in the pause menu, see ui/garage.js */
+#garage {
+  position: fixed;
+  inset: 0;
+  z-index: 26;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 460px;
+  background: var(--paper);
+  color: var(--ink);
+}
+#garage .shown {
+  width: min(100%, 900px);
+  margin: 0 auto;
+  padding: 28px 34px;
+  overflow: auto;
+}
+#garage h1 {
+  margin: 0 0 18px;
+  font:
+    800 48px/1 'Avenir Next Condensed',
+    'Arial Narrow',
+    Impact,
+    sans-serif;
+  text-transform: uppercase;
+  color: var(--teal);
+}
+#garage .choose {
+  display: flex;
+  flex-direction: column;
+  padding: 14px 28px 0;
+  overflow: auto;
+}
+#garage .go {
+  position: sticky;
+  bottom: 0;
+  display: flex;
+  gap: 10px;
+  margin: auto -28px 0;
+  padding: 14px 28px 20px;
+  background: var(--paper);
+}
+#garage .back {
+  padding: 0 22px;
+  border: 1.5px solid var(--line);
+  border-radius: 10px;
+  font-weight: 600;
+}
+#garage .big:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+@media (max-width: 860px) {
+  #garage {
+    display: block;
+    overflow: auto;
+  }
+  #garage .shown,
+  #garage .choose {
+    overflow: visible;
+  }
 }
 .lnk {
   width: 100%;
@@ -749,6 +899,45 @@ body:has(#stop:not([hidden])) #sky {
   border-radius: 50%;
   border: 3px solid rgba(251, 245, 230, 0.9);
   box-shadow: 0 4px 18px rgba(0, 0, 0, 0.45);
+}
+/* the lift, parcel or time trial you are busy with */
+#job {
+  position: absolute;
+  left: 50%;
+  top: 24px;
+  transform: translateX(-50%);
+  min-width: 190px;
+  padding: 8px 16px 9px;
+  border-radius: 10px;
+  background: rgba(12, 20, 20, 0.55);
+  text-align: center;
+  font-size: 14px;
+  white-space: nowrap;
+}
+#job b {
+  display: block;
+  font-size: 16px;
+}
+#job span {
+  font-variant-numeric: tabular-nums;
+  opacity: 0.9;
+}
+#job i {
+  display: block;
+  height: 4px;
+  margin-top: 6px;
+  border-radius: 2px;
+  background: rgba(255, 255, 255, 0.22);
+  overflow: hidden;
+}
+#job u {
+  display: block;
+  height: 100%;
+  background: #6fc08a;
+  transition: width 0.3s;
+}
+#job.late span {
+  color: #ffb08a;
 }
 #cp {
   position: absolute;
@@ -2240,4 +2429,8 @@ button:active:not(:disabled) {
 }
 .gm .song.on button:first-child {
   background: rgba(227, 169, 47, 0.3);
+}
+/* a price stays on one line */
+.act span {
+  white-space: nowrap;
 }

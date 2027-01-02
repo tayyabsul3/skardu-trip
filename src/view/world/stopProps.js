@@ -148,7 +148,7 @@ export class FuelHose {
     if (flowing && !this.hose.visible) {
       const place = this.world.at(stop.s + 1.9, -11.84 - WIDE);
       const pump = vec(place.x, this.world.height(place.x, place.z, 3) + 1.35, place.z);
-      const tank = bike.body.localToWorld(vec(0, 1.02, -0.02));
+      const tank = bike.body.localToWorld(bike.filler?.clone() || vec(0, 1.02, -0.02));
       const sag = pump.clone().lerp(tank, 0.5);
       sag.y = Math.min(pump.y, tank.y) - 0.75;
       const above = tank.clone().add(vec(0, 0.2, 0));

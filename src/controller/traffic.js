@@ -1,6 +1,7 @@
 // Vehicles that share the road with you. With friends, each rider's computer drives the vehicles it brought
 // onto the road, and shows the others where they are
 import { clamp, lerp, smooth, LANE, LANE_WIDTH } from '../model/world.js';
+import { roomFor } from '../model/room.js';
 import { GRAVITY } from '../model/ride.js';
 import { FLEET, buildVehicle, showVehicleFrom } from '../view/vehicles/models.js';
 import { repair } from '../view/vehicles/damage.js';
@@ -334,13 +335,19 @@ export class Traffic {
     group.rotation.set(Math.atan(p.grade) * dir, heading, lean + sway, 'YXZ');
   }
 
+  /** Pushed sideways by someone who has nowhere else to go. */
+  nudge(vehicle, across) {
+    vehicle.aside -= across * vehicle.dir;
+    vehicle.d += across;
+    vehicle.speed *= 0.9;
+  }
+
   /** What this vehicle does to the player: a hit, a horn or a rush of air. */
   meet(vehicle, player) {
     const distance = Math.abs(vehicle.s - player.s);
     const sideways = Math.abs(vehicle.d - player.d);
-    const reach = vehicle.halfWidth + 0.35;
-    if (distance < vehicle.length / 2 + 0.95 && sideways < reach)
-      return { hit: true, vehicle, overlap: reach - sideways };
+    const { reach, length } = roomFor(vehicle, player);
+    if (distance < length && sideways < reach) return { hit: true, vehicle, overlap: reach - sideways };
     if (vehicle.fall) return null;
     if (distance > 40) vehicle.passed = false;
     const coming = vehicle.dir < 0 && vehicle.s > player.s && distance < 55;

@@ -3,6 +3,9 @@ import { track } from '../analytics.js';
 import { endLoading } from '../view/ui/loading.js';
 import { Menu } from '../view/ui/menu.js';
 import { planner } from '../view/ui/planner.js';
+import { closeGarage, openGarage } from '../view/ui/garage.js';
+import { rememberRide } from '../view/ui/ridePicker.js';
+import { cannotChange, changeRide } from './changeRide.js';
 import { saves } from '../model/save.js';
 import { hush } from '../view/audio/voices.js';
 import { $, game, keys, now, orbit, query } from '../model/state.js';
@@ -56,7 +59,7 @@ export function startRiding(message, film = 'back') {
 
 export function pause(view = 'menu') {
   endIntro();
-  if (!game || game.mode === 'title' || game.stop?.name === 'Skardu') return;
+  if (!game || game.mode === 'title' || !$('#card').hidden) return;
   if (game.mode !== 'menu') {
     if (game.mode === 'photo') togglePhotoMode();
     game.modeBeforeMenu = game.mode;
@@ -78,7 +81,25 @@ export function pause(view = 'menu') {
   menu.open('pause');
 }
 
+/** The page where you take another bike or car. */
+function chooseVehicle() {
+  menu.close();
+  const back = () => {
+    applySettings('ride'); // the showroom drew over the picture behind the menu
+    menu.open('pause');
+  };
+  const take = (choice) => {
+    if (cannotChange()) return back(); // in a room things go on while you choose
+    const name = changeRide(choice);
+    rememberRide(choice);
+    resume();
+    toast(`Ab ${name} aap ki. Chalo!`, 3500);
+  };
+  openGarage(game.plan, take, back);
+}
+
 export function resume() {
+  closeGarage();
   menu.close();
   $('#map').hidden = true;
   game.mode = game.modeBeforeMenu;
@@ -135,7 +156,10 @@ export const menu = new Menu($('#menu'), {
   id: () => game?.id,
   make: () => makeSave(),
   where: () => `${$('#place b').textContent}, ${formatDistance(game.here.km)} done`,
-  busy: () => !$('#map').hidden || isLoading(),
+  busy: () => !$('#map').hidden || !$('#garage').hidden || isLoading(),
+  ride: () => cannotChange() || `You have the ${game.bikeSpec.name}`,
+  cannotChange,
+  vehicle: chooseVehicle,
   apply: applySettings,
   resume,
   map: () => pause('map'),

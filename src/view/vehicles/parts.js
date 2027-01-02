@@ -42,7 +42,8 @@ const STEEL_DISC = [
 ];
 
 /** style: 'steel' (pressed disc), 'cover' (plastic wheel cover), 'alloy' (spokes) or 'truck' (steel with big nuts). */
-export function vwheel(kit, x, z, radius, width, style = 'steel') {
+/** rims: colour of alloy spokes. */
+export function vwheel(kit, x, z, radius, width, style = 'steel', rims = '#c9ccd0') {
   const side = Math.sign(x) || 1;
   const centre = new THREE.Matrix4().makeTranslation(x, radius, z);
   const turn = (profile, segments) => {
@@ -71,9 +72,9 @@ export function vwheel(kit, x, z, radius, width, style = 'steel') {
     for (let i = 0; i < spokes; i++)
       for (const spread of [-0.13, 0.13]) {
         const spoke = new THREE.BoxGeometry(width * 0.14, radius * 0.5, radius * 0.085);
-        kit.add(spoke, '#c9ccd0', onFace((i / spokes) * Math.PI * 2 + spread, 0.37, 0.38), 'm');
+        kit.add(spoke, rims, onFace((i / spokes) * Math.PI * 2 + spread, 0.37, 0.38), 'm');
       }
-    disc(radius * 0.15, 0.42, 0.02, '#c9ccd0', 'm');
+    disc(radius * 0.15, 0.42, 0.02, rims, 'm');
     disc(radius * 0.08, 0.47, 0.012, '#26282b');
   } else if (style === 'cover') {
     kit.add(turn(RIM, 28), '#8d9194', centre, 'm');

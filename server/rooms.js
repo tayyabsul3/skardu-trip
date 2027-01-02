@@ -21,7 +21,7 @@ const MAX_ROOMS = 200;
 const MAX_MESSAGES = 60; // per second, from one player
 const MAX_HITS = 5; // per second, from one player
 /** Per second, from one player, a little more than the game ever sends. The rest is dropped. */
-const MAX_OF = { state: 30, traffic: 12, world: 10, race: 8, slide: 30, hit: MAX_HITS, ping: 5 };
+const MAX_OF = { state: 30, traffic: 12, world: 10, race: 8, slide: 30, hit: MAX_HITS, ping: 5, ride: 2 };
 const FLOOD = 1500; // messages in one second. More than a stalled connection sends at once, so it is an attack
 const WAITS = 20000; // for somebody who connects but never comes into a room
 const MAX_PACKETS = 70; // of speech per second, from one player
@@ -188,6 +188,10 @@ export function attachRooms(httpServer, publicUrls = () => []) {
       } else if (message?.t === 'race' && seat) {
         const race = cleanRace(message.race);
         if (race) others(seat.room, seat.rider, { t: 'race', id: seat.rider.id, race });
+      } else if (message?.t === 'ride' && seat) {
+        const { rider, room } = seat;
+        rider.info = cleanRider({ ...message.rider, name: rider.info.name });
+        others(room, rider, { t: 'ride', id: rider.id, rider: rider.info });
       } else if (message?.t === 'traffic' && seat && isTraffic(message.list))
         others(seat.room, seat.rider, { t: 'traffic', id: seat.rider.id, list: message.list });
     }

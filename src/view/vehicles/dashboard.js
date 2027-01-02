@@ -7,8 +7,12 @@ import { rbox } from './rider.js';
 const TILT = -Math.PI / 2 + 0.72; // faces the rider's eyes
 const SWEEP_START = (3 / 4) * Math.PI; // dial angles, clockwise from the lower left
 const SWEEP = (3 / 2) * Math.PI;
-const FULL_SCALE = { speed: 140, revs: 14 };
-const RED_ZONE = { speed: 120, revs: 10 };
+/** Ends of the dials, where the red starts, and the value of one small mark. Every fourth mark has a number. */
+const SCALES = {
+  bike: { speed: [140, 120, 5], revs: [14, 10, 0.5] },
+  heavy: { speed: [280, 240, 10], revs: [14, 11, 0.5] },
+  car: { speed: [240, 200, 10], revs: [8, 6.5, 0.5] },
+};
 
 /** Dial size in metres and where each dial sits, by dashboard style. */
 const LAYOUT = {
@@ -38,10 +42,10 @@ const screen = (texture, glow, roughness = 0.35) =>
     emissiveIntensity: glow,
   });
 
-function dialFace(kind) {
+function dialFace(kind, [full, red, mark]) {
   const size = 512;
   const middle = size / 2;
-  const steps = 28; // small marks: 5 km/h or 500 rpm
+  const steps = full / mark;
   return canvasTex(size, size, (c) => {
     const shade = c.createRadialGradient(middle, middle, 40, middle, middle, middle);
     shade.addColorStop(0, '#17191c');
@@ -49,12 +53,12 @@ function dialFace(kind) {
     c.fillStyle = shade;
     c.fillRect(0, 0, size, size);
     const point = (angle, radius) => [middle + Math.cos(angle) * radius, middle + Math.sin(angle) * radius];
-    const angleOf = (value) => SWEEP_START + (value / FULL_SCALE[kind]) * SWEEP;
+    const angleOf = (value) => SWEEP_START + (value / full) * SWEEP;
 
     c.strokeStyle = '#d5281c';
     c.lineWidth = 12;
     c.beginPath();
-    c.arc(middle, middle, 226, angleOf(RED_ZONE[kind]), angleOf(FULL_SCALE[kind]));
+    c.arc(middle, middle, 226, angleOf(red), angleOf(full));
     c.stroke();
 
     c.strokeStyle = c.fillStyle = '#f3efe2';
@@ -69,16 +73,16 @@ function dialFace(kind) {
       c.moveTo(...point(angle, major ? 190 : 208));
       c.lineTo(...point(angle, 230));
       c.stroke();
-      if (major) c.fillText(kind === 'speed' ? i * 5 : i / 2, ...point(angle, 150));
+      if (major) c.fillText(i * mark, ...point(angle, 150));
     }
     c.font = '600 30px "Avenir Next Condensed", "Arial Narrow", sans-serif';
     c.fillText(kind === 'speed' ? 'km/h' : 'x1000 rpm', middle, 366);
   });
 }
 
-function makeDial(kind, radius, { bezel, cup }) {
+function makeDial(kind, radius, { bezel, cup, scale }) {
   const group = new THREE.Group();
-  const face = screen(dialFace(kind), 0.2);
+  const face = screen(dialFace(kind, scale), 0.2);
   group.add(place(new THREE.CircleGeometry(radius, 48), face, 0, 0, 0.012));
   group.add(place(new THREE.TorusGeometry(radius, 0.0045, 10, 48), bezel, 0, 0, 0.014));
   if (cup) {
@@ -206,22 +210,24 @@ function ignitionKey(metal, dark) {
 }
 
 /**
+ * scales: see SCALES. seats: for a car, where its dials and its screen sit: { dials: {at, tilt, size}, phone: {...} }.
  * style: 'box' (CG 125), 'twin' (GS 150) or 'pod' (CD 70).
  * at(x, y, z) turns bike coordinates into the handlebar's own.
  */
-export function makeDashboard(style, { at, handlebar, dark, chrome }) {
+export function makeDashboard(style, { at, handlebar, dark, chrome, scales = 'bike', seats = null }) {
   const layout = LAYOUT[style];
   const { radius } = layout;
   const bezel = style === 'box' ? dark : chrome;
   const cluster = new THREE.Group();
-  cluster.position.copy(at(0, 1.1, -0.45));
-  cluster.rotation.x = TILT;
-  cluster.scale.setScalar(1.2);
+  const dialSeat = seats?.dials || { at: at(0, 1.1, -0.45), tilt: TILT, size: 1.2 };
+  cluster.position.copy(dialSeat.at);
+  cluster.rotation.x = dialSeat.tilt;
+  cluster.scale.setScalar(dialSeat.size);
   handlebar.add(cluster);
   if (layout.plate) cluster.add(place(rbox(...layout.plate, 0.04, 0.016, 5), dark, 0, 0, -0.01));
 
   const dials = Object.entries(layout.dials).map(([kind, x]) => {
-    const dial = makeDial(kind, radius, { bezel, cup: !layout.plate });
+    const dial = makeDial(kind, radius, { bezel, cup: !layout.plate, scale: SCALES[scales][kind] });
     dial.group.position.x = x;
     cluster.add(dial.group);
     return { kind, ...dial };
@@ -238,13 +244,14 @@ export function makeDashboard(style, { at, handlebar, dark, chrome }) {
 
   const key = ignitionKey(chrome, dark);
   key.position.set(0, -radius - 0.045, -0.01);
-  cluster.add(key);
+  if (!seats) cluster.add(key);
 
   const phoneTexture = canvasTex(PHONE.width, PHONE.height, () => {});
   const phone = makePhone(phoneTexture, dark);
-  phone.group.position.copy(at(-0.195, 1.19, -0.415));
-  phone.group.rotation.set(TILT + 0.1, 0, 0.06);
-  phone.group.scale.setScalar(1.15);
+  const phoneSeat = seats?.phone || { at: at(-0.195, 1.19, -0.415), turn: [TILT + 0.1, 0, 0.06], size: 1.15 };
+  phone.group.position.copy(phoneSeat.at);
+  phone.group.rotation.set(...phoneSeat.turn);
+  phone.group.scale.setScalar(phoneSeat.size);
   handlebar.add(phone.group);
   const mapCanvas = document.createElement('canvas');
   mapCanvas.width = mapCanvas.height = 336;
@@ -257,7 +264,8 @@ export function makeDashboard(style, { at, handlebar, dark, chrome }) {
     /** readings: kmh, rpm, gear, fuel (0-1), odometer, highBeam, night (0-1), units */
     update(dt, readings) {
       const { kmh, rpm, fuel, night } = readings;
-      const values = { speed: kmh / FULL_SCALE.speed, revs: rpm / 1000 / FULL_SCALE.revs };
+      const turns = (rpm / 1000) * (scales === 'car' ? 0.72 : 1); // a car's engine turns slower
+      const values = { speed: kmh / SCALES[scales].speed[0], revs: turns / SCALES[scales].revs[0] };
       for (const dial of dials) {
         const target = SWEEP / 2 - clamp(values[dial.kind], 0, 1.02) * SWEEP;
         dial.angle = lerp(dial.angle ?? target, target, 1 - Math.exp(-dt * 14));

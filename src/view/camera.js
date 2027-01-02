@@ -5,6 +5,7 @@ import { SET } from '../model/settings.js';
 import { damp, game, orbit } from '../model/state.js';
 import { breakdownShot } from '../controller/breakdown.js';
 import { settled } from '../controller/parking.js';
+import { BIKE_SIZE } from '../model/room.js';
 import { introShot } from './intro.js';
 import { camera } from './stage.js';
 
@@ -46,6 +47,26 @@ function underRoof(dt, eye) {
   eye.y -= game.cameraDrop;
 }
 
+const COMES_CLOSE = 3.5; // metres between a bus and the camera when the camera starts to rise
+/** A bus or van right behind you: the camera looks over its roof instead of sitting inside it. */
+function overRoofs(dt, eye) {
+  let wanted = 0;
+  for (const vehicle of game.traffic.active) {
+    const { position, rotation } = vehicle.group;
+    const roof = position.y + vehicle.height + 0.35;
+    const [x, z] = [eye.x - position.x, eye.z - position.z];
+    if (vehicle.bike || eye.y > roof || Math.abs(x) + Math.abs(z) > 16) continue;
+    const [sin, cos] = [Math.sin(rotation.y), Math.cos(rotation.y)];
+    const along = Math.abs(x * sin + z * cos) - vehicle.length / 2;
+    const beside = Math.abs(x * cos - z * sin) - vehicle.halfWidth;
+    const near = (1 - smooth(0.4, COMES_CLOSE, along)) * (1 - smooth(0.15, 0.6, beside));
+    wanted = Math.max(wanted, (roof - eye.y) * near);
+  }
+  const now = game.cameraLift || 0;
+  game.cameraLift = game.cameraCut ? wanted : lerp(now, wanted, damp(dt, wanted > now ? 10 : 2.5));
+  eye.y += game.cameraLift;
+}
+
 /** How much higher the ground is `distance` in front of the bike: from the road, or from the slope off it. */
 function heightAhead(distance) {
   const { motion, trip, world, forward, offRoad = 0 } = game;
@@ -53,7 +74,26 @@ function heightAhead(distance) {
   return lerp(onRoad, clamp(forward.y, -0.35, 0.35) * distance, clamp(offRoad));
 }
 
+/** From the driver's seat: the head moves with the car, and looks over the steering wheel. */
+function driverEyes({ forward }) {
+  const { bike, trip, lookBack } = game;
+  bike.root.updateMatrixWorld();
+  const eye = bike.body.localToWorld(bike.eye.clone());
+  const reach = 16 + trip.v * 0.5;
+  const gaze = forward
+    .clone()
+    .setY(0)
+    .normalize()
+    .multiplyScalar(reach)
+    .setY(heightAhead(16) - 1.7)
+    .applyAxisAngle(UP, orbit.yaw + lookBack * 2.7);
+  const target = eye.clone().add(gaze);
+  target.y -= orbit.pitch * 14;
+  return { eye, target };
+}
+
 function riderEyes({ forward, right }) {
+  if (game.bike.isCar) return driverEyes({ forward });
   const { here, motion, trip, lookBack } = game;
   const eye = vec(here.x, here.y + 1.74 * Math.cos(motion.lean), here.z)
     .addScaledVector(right, Math.sin(motion.lean) * 1.66)
@@ -81,10 +121,12 @@ function behindBike(dt, { heading, speed, forward }) {
   // pulls back when accelerating, closes in when braking
   game.cameraPull = lerp(game.cameraPull || 0, clamp(motion.accel * 0.085, -0.6, 0.5), damp(dt, 3));
 
-  const base = shot.back + speed * 0.9;
+  const longer = BIKE_SIZE.length - 0.96; // than a bike: the camera stands further back and higher
+  const base = shot.back + longer * 1.75 + speed * 0.9;
   const distance = (base + (riding ? game.cameraPull : 0)) * orbit.zoom * (1 + parked * 0.35);
   const chosen = SET.camHeight;
-  const height = lerp(chosen, 1.72, parked) - (chosen > 1 ? rushOf(speed) * chosen * 0.28 : 0); // closer to the road looks faster
+  const height =
+    longer * 0.32 + lerp(chosen, 1.72, parked) - (chosen > 1 ? rushOf(speed) * chosen * 0.28 : 0); // closer to the road looks faster
   const angle = orbit.yaw + lookBack * Math.PI;
   const facing = vec(-Math.sin(game.cameraHeading), 0, -Math.cos(game.cameraHeading));
   const direction = facing
@@ -98,7 +140,10 @@ function behindBike(dt, { heading, speed, forward }) {
     here.y + height + Math.sin(orbit.pitch) * distance + orbit.zoom * 0.2,
     here.z,
   ).addScaledVector(direction, -distance * Math.cos(orbit.pitch));
-  if (following) underRoof(dt, eye);
+  if (following) {
+    overRoofs(dt, eye);
+    underRoof(dt, eye);
+  }
   eye.y = Math.max(eye.y, world.height(eye.x, eye.z) + 0.55);
 
   // always in front of the bike, never towards the road
@@ -148,7 +193,7 @@ function titleOrbit({ forward }) {
   const direction = towards(side);
   const eye = vec(here.x, here.y + 0.95 + Math.sin(weather.t * 0.06) * 0.25, here.z).addScaledVector(
     direction,
-    -4.5 * near,
+    (-4.5 - (BIKE_SIZE.length - 0.96) * 1.3) * near,
   );
   eye.y = Math.max(eye.y, world.height(eye.x, eye.z) + 0.5);
   const shift = innerWidth > 860 ? -innerWidth * 0.2 : 0; // the menu sits on the left

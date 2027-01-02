@@ -1,5 +1,6 @@
 // Off-road riding: how far you may leave the tarmac, and what you can hit there
 import { EDGE, HALF, lerp, smooth } from '../model/world.js';
+import { BIKE_SIZE } from '../model/room.js';
 import { game } from '../model/state.js';
 
 const SAMPLE = 4; // metres of road per cached sample
@@ -73,7 +74,8 @@ export function roadsideLimit(s, side, away = 0) {
     cache = new Map();
   }
   const { near, far, bars } = sample(Math.round(s / SAMPLE), side);
-  if (near && away < near.limit + 1) return near;
+  const wider = Math.max(0, BIKE_SIZE.half - 0.36); // a car reaches the railing before its middle does
+  if (near && away < near.limit + 1) return { limit: near.limit - wider, hard: near.hard };
   const bar = bars.find(([from, to, slope]) => away <= (slope ? from + 0.05 : to));
   return { limit: Math.min(far, bar ? bar[0] : far), hard: false };
 }
