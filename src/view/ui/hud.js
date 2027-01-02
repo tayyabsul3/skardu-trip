@@ -1,11 +1,11 @@
 // Everything drawn over the 3D view while riding
+import { drawJob, dropPlace, liftNear, passengerName } from '../../controller/jobs.js';
 import { showProgress } from './loading.js';
 import { placeToStop } from '../../controller/parking.js';
 import { clamp } from '../../model/world.js';
 import { WX } from '../world/weather.js';
 import { SET, codes, keyName } from '../../model/settings.js';
 import { $, SPEED_TO_KMH, game } from '../../model/state.js';
-import { GEARS } from '../../model/ride.js';
 import { isRiderView } from '../camera.js';
 import { refreshSleepMessage } from '../../controller/stops.js';
 import { updateVoice } from '../../controller/voice.js';
@@ -158,9 +158,9 @@ function clockText(hour) {
 
 /** Which way to change gear now: 1 up, -1 down, 0 stay. */
 function shiftAdvice() {
-  const { trip, motion, plan } = game;
+  const { trip, motion, bikeSpec } = game;
   if (trip.v < 1) return 0;
-  if (motion.rpm > 8300 && motion.gear < GEARS[plan.bike].length) return 1;
+  if (motion.rpm > 8300 && motion.gear < bikeSpec.gears.length) return 1;
   return motion.rpm < 3000 && motion.gear > 1 ? -1 : 0;
 }
 
@@ -226,12 +226,25 @@ function updateMeters() {
 
 function promptText() {
   const { stop, state, ahead } = game.place || {};
+  const drop = dropPlace();
+  const lift = liftNear();
+  const { job } = game.trip;
   const hint = (action, text) => `<kbd>${keyLabel(action)}</kbd> ${text}`;
   if (game.crash) return game.crash.time > 0.8 ? hint('use', 'Get back up') : '';
   if (slideHere() && game.trip.v < 1) return hint('use', 'Hold to move the rocks');
   if (game.rope) return hint('rope', 'Untie the rope');
   if (game.stuck > 1) return hint('use', 'Back to the road');
+  if (drop === 'here')
+    return hint('use', job.kind === 'lift' ? `Drop ${passengerName(job)} here` : 'Hand over the parcel');
+  if (lift?.here)
+    return hint(
+      'use',
+      `Give ${lift.rider.name} a lift to ${lift.to.name}, ${formatDistance(lift.to.km - game.here.km)}`,
+    );
   if (state === 'here') return hint('use', `${STOP_VERBS[stop.type]} ${stop.name}`);
+  if (drop === 'near')
+    return `${job.to}: slow down to ${job.kind === 'lift' ? 'let them out' : 'hand over the parcel'}`;
+  if (lift && lift.ahead > 0) return `${lift.rider.name} needs a lift: pull over on the left`;
   if (state === 'slow') return `${stop.name}: slow down to stop`;
   const friend = friendInTrouble();
   if (friend) return hint('rope', `Tie the rope to ${friend.rider.name}`);
@@ -267,6 +280,7 @@ export function updateHud() {
   const next = nextPlace();
   game.place = game.mode === 'ride' && !game.crash && !game.arriving ? placeToStop() : null;
 
+  drawJob();
   updateSpeed();
   updateMeters();
   updateProfile();

@@ -1295,6 +1295,7 @@ export function makeRider({ body, steer, has, P }) {
     tails,
     grips,
     /** World position of the hot tea, or null. */
+    showHands: (shown) => grips.forEach((hand) => (hand.visible = shown)),
     teaSpot: () => (holder.visible && cup.visible ? tea.getWorldPosition(vec()) : null),
     hide: (hidden) => {
       torso.visible = !hidden;

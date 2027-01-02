@@ -85,7 +85,7 @@ export class Room {
   /**
    * me: { name, bike, tint, pack }, trip: { route, month, hour }.
    * create: open the room if it is not there yet.
-   * on: { joined(rider), left(rider), lost(), back(), world(world, rider), traffic(list, rider), voice(rider, bytes),
+   * on: { joined(rider), left(rider), ride(rider), lost(), back(), world(world, rider), traffic(list, rider), voice(rider, bytes),
    *   hit(rider, kind, side, force), race(rider, step), slide(rider, slide) }
    */
   constructor({ code, me, trip, create, on }) {
@@ -197,7 +197,10 @@ export class Room {
       if (slide) this.on.slide(rider, slide);
     } else if (message.t === 'pong') this.hearPong(message);
     else if (message.t === 'joined') this.on.joined(this.add(message.rider));
-    else if (message.t === 'left' && rider) {
+    else if (message.t === 'ride' && rider) {
+      Object.assign(rider, cleanRider({ ...message.rider, name: rider.name }));
+      this.on.ride(rider);
+    } else if (message.t === 'left' && rider) {
       this.riders.delete(rider.id);
       this.on.left(rider);
     }
@@ -240,6 +243,12 @@ export class Room {
 
   send(message) {
     if (this.socket.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
+  }
+
+  /** You have another bike or car now. ride: { bike, tint, tuned } */
+  changeRide(ride) {
+    Object.assign(this.me, ride); // also for coming back after a lost connection
+    this.send({ t: 'ride', rider: this.me });
   }
 
   leave() {

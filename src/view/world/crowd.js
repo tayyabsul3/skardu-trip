@@ -174,8 +174,11 @@ export class Crowd {
     if (Math.abs(y - p.y) > 1.2) return false;
     if (one && this.inTheWay(one, p.x, p.z)) return false;
     for (const solids of this.road.solidsNear(s)) if (solids.push(p.x, p.z, y, SIZE)) return false;
-    for (const item of this.road.obstaclesNear(s))
-      if (Math.hypot(item.s - s, item.d - d) < item.radius + SIZE) return false;
+    for (const item of this.road.obstaclesNear(s)) {
+      const [along, across] = [Math.abs(item.s - s), Math.abs(item.d - d)];
+      if (item.length && along < item.length / 2 + SIZE && across < item.halfWidth + SIZE) return false;
+      if (Math.hypot(along, across) < item.radius + SIZE) return false;
+    }
     return true;
   }
 

@@ -77,7 +77,7 @@ export function puncture() {
   motion.heaveRate -= 0.8;
   sound.bang();
   rumble(0.8, 260);
-  toast('Puncture! Bike aahista karke side pe roko.', 4500);
+  toast(`Puncture! ${game.bike.isCar ? 'Gaari' : 'Bike'} aahista karke side pe roko.`, 4500);
 }
 
 /** Every step while the tyre is flat: the rim drags and the bike wallows. You still ride it. */
@@ -86,7 +86,7 @@ export function rideFlat(dt) {
   if (!trip.flat) return;
   if (trip.v > FLAT.speed) trip.v = Math.max(FLAT.speed, trip.v - 5.5 * dt);
   const pace = smooth(0.5, 7, trip.v);
-  motion.leanRate += Math.sin(trip.s * 1.9) * 2.4 * pace * dt;
+  motion.leanRate += Math.sin(trip.s * 1.9) * (game.bike.isCar ? 0.5 : 2.4) * pace * dt;
   motion.heaveRate -= Math.max(0, Math.sin(trip.s * 3.1)) * 3 * pace * dt;
 }
 
@@ -147,6 +147,12 @@ export function getHelp(id) {
   box.hidden = true;
   const ride = game;
   game.breakdown = { id, waiting: true, number: 0, time: 0, total: 0 };
+  if (game.bike.isCar) {
+    // the films show a bike. In a car the time simply passes
+    sound.spanner();
+    passHours(HELP[id].hours);
+    return endFilm();
+  }
   fadeThrough(() => {
     if (game !== ride || !game.breakdown) return;
     const { trip, traffic, road } = game;

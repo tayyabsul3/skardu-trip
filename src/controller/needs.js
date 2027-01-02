@@ -47,14 +47,18 @@ function burnPetrol(dt, km, { throttle, boosting, difficulty }) {
 function updateBody(dt, difficulty) {
   const { trip, here, weather, bikeSpec } = game;
   const { rain, snow } = weather.cur;
+  const indoors = game.bike.isCar; // a roof and a heater
   const chill =
-    clamp((17 - weather.temp) / 24, -0.4, 1.5) + rain * (packed('raincoat') ? 0.08 : 0.5) + snow * 0.3;
+    clamp((17 - weather.temp) / 24, -0.4, 1.5) +
+    rain * (indoors || packed('raincoat') ? 0.08 : 0.5) +
+    snow * 0.3;
   trip.warm = clamp(
     trip.warm -
       chill *
         dt *
         0.0042 *
         difficulty *
+        (indoors ? 0.3 : 1) *
         (packed('jacket') ? 0.5 : 1) *
         (trip.shawl ? 0.6 : 1) *
         (trip.gloves ? 0.8 : 1),
@@ -85,7 +89,7 @@ function updateBody(dt, difficulty) {
   warnOnce('altitude', thinAir, false, () =>
     packed('meds')
       ? 'Hawa patli hai. Goli asar kar rahi hai.'
-      : 'Hawa patli hai. Sar bhi bhaari, bike bhi susti mein.',
+      : 'Hawa patli hai. Sar bhi bhaari, engine bhi susti mein.',
   );
 }
 
@@ -97,7 +101,7 @@ function fallAsleep() {
     passHours(2);
     trip.fatigue = 0.55;
     trip.hunger = clamp(trip.hunger + 0.12);
-    toast('Aankh lag gayi thi, bike side pe rok li. Do ghantay guzar gaye.', 5000);
+    toast('Aankh lag gayi thi, side pe rok li. Do ghantay guzar gaye.', 5000);
     setTimeout(() => (game.dozed = false), 3000);
   });
 }

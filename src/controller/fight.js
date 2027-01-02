@@ -1,5 +1,7 @@
 // Fighting: a kick, a stick, or riding into someone. In a room the friend who is hit decides what it does to them
 import { clamp } from '../model/world.js';
+import { rideSpec } from '../model/garage.js';
+import { BIKE_SIZE } from '../model/room.js';
 import { SET } from '../model/settings.js';
 import { STATUS } from '../net/protocol.js';
 import { game, keys, now } from '../model/state.js';
@@ -21,7 +23,7 @@ const BLOWS = {
   stick: { lands: 0.26, wait: 0.95, along: 2.5, across: 2.8, hurt: 0.7, push: 0.06 },
 };
 /** Two bikes that touch. Speeds are how much faster the one behind is, in metres per second. */
-const TOUCH = { length: 1.95, width: 0.62, felt: 1.5, throws: 7, throwsBoth: 14, wait: 0.8, apart: 3 };
+const TOUCH = { felt: 1.5, throws: 7, throwsBoth: 14, wait: 0.8, apart: 3 };
 const FALLS_FROM = 6; // slower than this (15 km/h) you put a foot down instead of falling
 const SAFE = 4; // seconds nobody can hit you after a fall
 const REST = 1.5; // seconds until balance starts to come back
@@ -56,6 +58,7 @@ function pickSide() {
 
 export function attack(kind) {
   if (!SET.fight) return toast('Larai band hai. Settings, Gameplay mein on karein.', 2600);
+  if (game.bike.isCar) return toast('Gaari mein baith ke laat nahi chalti. Horn maaro!', 2200);
   if (game.leaving || now() < nextBlow) return;
   nextBlow = now() + BLOWS[kind].wait;
   blow = { kind, side: pickSide(), left: BLOWS[kind].lands };
@@ -96,12 +99,14 @@ export function touchFriends(dt) {
     if (rider.peaceful || state.status !== STATUS.ride || state.crashSide || state.standing) continue;
     const ahead = (state.s - trip.s) * facing;
     const across = state.d - trip.d;
-    if (Math.abs(ahead) >= TOUCH.length || Math.abs(across) >= TOUCH.width) continue;
+    const { size } = rideSpec(rider);
+    const [long, wide] = [BIKE_SIZE.length + size.length, BIKE_SIZE.half + size.half - 0.1];
+    if (Math.abs(ahead) >= long || Math.abs(across) >= wide) continue;
     const from = { s: trip.s, d: trip.d };
-    if (Math.abs(ahead) < TOUCH.length * 0.55) {
+    if (Math.abs(ahead) < long * 0.55) {
       // side by side: handlebars push each other away
       const way = -Math.sign(across) || (game.room.id > rider.id ? 1 : -1);
-      trip.d += way * Math.min(TOUCH.apart * dt, TOUCH.width - Math.abs(across));
+      trip.d += way * Math.min(TOUCH.apart * dt, wide - Math.abs(across));
       moveSolid(from, trip);
       continue;
     }
@@ -110,7 +115,7 @@ export function touchFriends(dt) {
     const theirs = state.v * Math.cos(state.heading) * facing;
     const closing = pace - theirs;
     if (closing <= 0) continue;
-    trip.s = state.s - facing * TOUCH.length;
+    trip.s = state.s - facing * long;
     moveSolid(from, trip);
     trip.v = Math.max(0, pace - closing * 0.8);
     if (closing > TOUCH.felt && now() > nextRam) ram(rider, across, closing, facing);

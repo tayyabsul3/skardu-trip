@@ -13,6 +13,7 @@ import { awakeFriends } from './together.js';
 import { showPostcard, togglePhotoMode } from './photo.js';
 import { playAction } from './gestures.js';
 import { giveStamp } from './journal.js';
+import { parcelsAt, startSprint, takeParcel } from './jobs.js';
 import { formatDistance } from '../view/ui/hud.js';
 import { standStill, startLeaving } from './parking.js';
 
@@ -184,8 +185,11 @@ export function openStop(stop, isCamp = false) {
   game.stop = stop;
   game.filling = null;
   standStill();
-  if (stop.name === 'Skardu') track('trip finished', { days: game.trip.day });
-  if (stop.name === 'Skardu') return void setTimeout(showPostcard, 6500);
+  if (stop.name === 'Skardu' && !game.trip.arrived) {
+    track('trip finished', { days: game.trip.day });
+    game.trip.arrived = true;
+    return void setTimeout(() => showPostcard(stayInSkardu), 6500);
+  }
 
   if (!isCamp && STORY[stop.name] && !game.trip.seen.includes(stop.name)) {
     game.trip.seen.push(stop.name);
@@ -196,6 +200,13 @@ export function openStop(stop, isCamp = false) {
   else if (isCamp) game.stopMessage = 'Tent lag gaya. Raat ko bas hawa aur darya ki awaaz.';
   else game.stopMessage = STORY[stop.name] || 'Chai charhi hui hai. Charpai khali hai, aa jayein.';
   if (!isCamp && stop.type !== 'shop') giveStamp(stop.name);
+  drawStopPanel();
+  autosave();
+}
+
+/** The road ends here, the trip does not: Skardu has enough to do for days. */
+function stayInSkardu() {
+  game.stopMessage = 'Skardu mein ho. Ab jaldi kis baat ki? Aaj kya karein?';
   drawStopPanel();
   autosave();
 }
@@ -211,7 +222,12 @@ const untilEvening = (price) => {
 /** Rows of [action, label, price, disabled]. */
 function choicesFor(stop) {
   const { trip } = game;
-  const choices = SHELVES[stop.type === 'shop' ? stop.kind : stop.type]?.(trip, stop) || [];
+  const shelf = stop.name === 'Skardu' ? 'skardu' : stop.type === 'shop' ? stop.kind : stop.type;
+  const choices = SHELVES[shelf]?.(trip, stop) || [];
+  if (stop.type === 'town' || stop.type === 'dhaba')
+    parcelsAt(stop).forEach(({ text, to, pay }, i) =>
+      choices.push([`parcel${i}`, `${text} to ${to.name}, earn ${rupees(pay)}`, 0]),
+    );
   choices.push(['photo', 'Take photos', 0]);
   const { deal } = stop;
   return choices.map(([action, label, price, disabled]) => [
@@ -256,6 +272,24 @@ const SHELVES = {
         ]
       : []),
     serviceRow(trip),
+  ],
+  skardu: (trip) => [
+    [
+      'sprint',
+      `Time trial into Skardu${trip.sprintBest ? `, best ${Math.round(trip.sprintBest)} s` : ''}`,
+      0,
+    ],
+    ['katpana', 'Katpana cold desert, slide in the sand', 500],
+    ['satpara', 'Trout fishing at Satpara Lake', 800],
+    ['fort', 'Climb to Kharpocho Fort', 200],
+    DEOSAI_OPEN.includes(trip.month)
+      ? ['deosai', 'Deosai plains by jeep, look for bears', 4500]
+      : ['deosai', 'Deosai is under snow until June', 4500, true],
+    ['polo', 'Play polo with the locals', 300],
+    ...meals,
+    ['sleep', 'Hotel until 6 am', PRICES.hotel],
+    ...untilEvening(PRICES.dayRoom),
+    ['card', 'Show my trip card', 0],
   ],
   town: () => [...meals, ['sleep', 'Hotel until 6 am', PRICES.hotel], ...untilEvening(PRICES.dayRoom)],
   dhaba: () => [...meals, ['nap', 'Rest one hour', 0]],
@@ -305,6 +339,7 @@ const SHELVES = {
     ['gloves', trip.gloves ? 'You wear warm gloves' : 'Woollen gloves', PRICES.gloves, trip.gloves],
   ],
 };
+const DEOSAI_OPEN = [6, 7, 8, 9, 10];
 const COOL = 1500; // metres above the sea
 const GREETINGS = {
   workshop: 'Ustad: "Aao jani, bike ko dekhte hain."',
@@ -317,6 +352,94 @@ const GREETINGS = {
 
 /** Small games: what you win depends on how well you did. result: 2 very well, 1 nearly, 0 missed. */
 const GAMES = {
+  katpana: {
+    title: 'Katpana, cold desert',
+    hint: 'Sand dunes with snow peaks behind. Let the tail slide, catch it in the green.',
+    button: 'Catch it!',
+    good: [0.66, 0.8],
+    sweep: 3.6,
+    hours: 2,
+    won(result, { trip }) {
+      giveStamp('Katpana');
+      trip.fatigue = clamp(trip.fatigue - 0.1);
+      return [
+        'Pahiya ret mein dhans gaya. Dhakka lagane poora gaon aa gaya.',
+        'Aik lamba slide, ret hi ret. Kya jagah hai!',
+        'Poora chakkar, aur seedhe! Bachay taaliyan baja rahe hain.',
+      ][result];
+    },
+  },
+  satpara: {
+    title: 'Satpara ki trout',
+    hint: 'It pulls! Keep the line in the green, then lift. Too tight and it breaks.',
+    button: 'Reel in',
+    good: [0.7, 0.83],
+    push: 0.1,
+    sink: 0.085,
+    stop: 'Lift it out',
+    hours: 2.5,
+    won(result, { trip }) {
+      giveStamp('Satpara');
+      trip.hunger = clamp(trip.hunger - [0, 0.5, 1][result]);
+      return [
+        'Dori toot gayi. Machhli abhi bhi has rahi hai.',
+        'Choti si trout. Tawa garam karo!',
+        'Do kilo ki trout! Kinare pe hi pakayi, namak aur mirch ke saath.',
+      ][result];
+    },
+  },
+  fort: {
+    title: 'Kharpocho Fort',
+    hint: '400 years old, high over the Indus. Step by step: stop in the green, before your breath is gone.',
+    button: 'Climb',
+    good: [0.8, 0.93],
+    push: 0.085,
+    sink: 0.045,
+    stop: 'Rest here',
+    hours: 1.5,
+    won(result, { trip }) {
+      giveStamp('Kharpocho');
+      trip.fatigue = clamp(trip.fatigue + 0.08);
+      return [
+        'Aadhe raste mein saans phool gayi. Neeche se bhi acha lagta hai.',
+        'Qile tak pohanch gaye. Sindh darya neeche chandi jaisa.',
+        'Sab se ooncha burj! Poora Skardu aur darya qadmon mein.',
+      ][result];
+    },
+  },
+  deosai: {
+    title: 'Deosai, 4,114 m',
+    hint: 'Something brown moves far away. Stop the binoculars in the green.',
+    button: 'Look there!',
+    good: [0.3, 0.42],
+    sweep: 2.9,
+    hours: 7,
+    won(result, { trip }) {
+      giveStamp('Deosai');
+      trip.warm = clamp(trip.warm - 0.2);
+      return [
+        'Woh to pathar tha. Magar phoolon ka maidan kabhi nahi bhoolega.',
+        'Marmot ne seeti maari aur ghaib. Sheosar jheel bilkul neeli.',
+        'Bhoora reechh! Apne do bachon ke saath. Sab khamosh ho gaye.',
+      ][result];
+    },
+  },
+  polo: {
+    title: 'Polo, no rules',
+    hint: 'The ball comes across fast. Hit it in the green.',
+    button: 'Hit!',
+    good: [0.47, 0.58],
+    sweep: 4.4,
+    hours: 1.5,
+    won(result, { trip }) {
+      trip.cash += [0, 500, 2000][result];
+      return [
+        'Ghora aik taraf, aap doosri taraf. Chai pila ke bhej diya.',
+        'Lag gayi! Baba log ne Rs 500 inaam diya.',
+        'GOAL! Dhol baj rahe hain. Rs 2,000 inaam.',
+      ][result];
+    },
+  },
   bargain: {
     title: 'Bhaao taav',
     hint: 'Stop the needle in the green when the shopkeeper is in a good mood.',
@@ -385,11 +508,12 @@ const GAMES = {
   },
 };
 function startGame(name) {
-  const { won, ...texts } = GAMES[name];
+  const { won, hours = 0, ...texts } = GAMES[name];
   playMiniGame({
     ...texts,
     done(result) {
       if (game.mode !== 'stop') return;
+      if (hours) passHours(hours);
       game.stopMessage = won(result, game);
       drawStopPanel();
       autosave();
@@ -415,7 +539,7 @@ export function drawStopPanel() {
   const buttons = choicesFor(stop).map(
     ([action, label, price, disabled]) =>
       `<button class="act" data-a="${action}" data-c="${price}" ${sleeping || disabled || price > trip.cash ? 'disabled' : ''}>` +
-      `<b>${label}</b><span>${price ? rupees(price) : 'Free'}</span></button>`,
+      `<b>${label}</b><span>${price ? rupees(price) : action.startsWith('parcel') ? 'Job' : 'Free'}</span></button>`,
   );
   const panel = $('#stop');
   panel.innerHTML = `<h2>${stop.name}</h2><p>${sleeping?.message || game.stopMessage}</p>
@@ -549,6 +673,15 @@ $('#stop').onclick = (event) => {
   if (action === 'sleep') return sleepUntil(MORNING, +button.dataset.c);
   if (action === 'rest') return sleepUntil(EVENING, +button.dataset.c);
   if (GAMES[action]) return startGame(action);
+  if (action === 'card') return showPostcard(stayInSkardu);
+  if (action === 'sprint') {
+    leaveStop();
+    return startSprint();
+  }
+  if (action.startsWith('parcel')) {
+    game.stopMessage = takeParcel(game.stop, +action.slice(6));
+    return drawStopPanel();
+  }
   buy(SERVICES[action]);
   drawStopPanel();
   autosave();

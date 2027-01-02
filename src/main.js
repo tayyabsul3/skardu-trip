@@ -12,7 +12,9 @@ import { Birds } from './view/world/birds.js';
 import { Crowd } from './view/world/crowd.js';
 import { Campsite, FuelHose } from './view/world/stopProps.js';
 import { TripMap } from './view/ui/map.js';
-import { makeBike, BIKES } from './view/vehicles/bike.js';
+import { seatPassenger, updateJobs } from './controller/jobs.js';
+import { makeRide } from './view/vehicles/ride.js';
+import { rideSpec, takeSize } from './model/garage.js';
 import { ContactShadows } from './view/vehicles/contact.js';
 import { Traffic } from './controller/traffic.js';
 import { newMotion } from './model/ride.js';
@@ -98,6 +100,13 @@ function upgradeTrip(trip, world) {
   return trip;
 }
 
+/** A shorter trip begins in a town further up the road. */
+function startAt(name) {
+  const stop = game.road.stops.find((one) => one.name === name);
+  if (!stop || name === 'Pindi') return;
+  Object.assign(game.trip, { s: stop.s + 90, seen: [name] });
+}
+
 function applyTestLink(world, trip, weather) {
   if (query.has('km')) {
     const km = +query.get('km');
@@ -174,11 +183,13 @@ async function begin(plan, save, { asTitle = false, room = null } = {}) {
   stage.resize();
 
   const { scene, renderer } = stage;
-  const bikeSpec = BIKES[plan.bike];
+  const bikeSpec = rideSpec(plan);
+  takeSize(bikeSpec);
+  stage.sound.setEngine(bikeSpec.engine);
   const trip = upgradeTrip(save?.st || newTrip(plan, bikeSpec), world);
   const friend = room && startNearFriends(room, trip);
   const road = new Road(scene, world);
-  const bike = makeBike(plan.bike, plan.tint, plan.pack);
+  const bike = makeRide(plan);
   scene.add(bike.root);
   const headlamp = new THREE.SpotLight('#ffe3b5', 0, 120, 0.42, 1, 1.1);
   const stopLamp = new THREE.PointLight('#ffb765', 0, 26, 1.6);
@@ -246,7 +257,9 @@ async function begin(plan, save, { asTitle = false, room = null } = {}) {
   game.map.friends = friendSpots;
   game.map.races = raceOnMap;
   game.map.speed = () => game.trip.v;
+  if (!save && !friend) startAt(plan.start);
   applyTestLink(world, game.trip, game.weather);
+  if (!asTitle) seatPassenger();
   album.load(game.id).then((photos) => {
     if (!game.photos.length) game.photos = photos;
   });
@@ -264,8 +277,9 @@ async function begin(plan, save, { asTitle = false, room = null } = {}) {
     return menu.open('title');
   }
   if (save) return startRiding('Chalo, phir se sarak par.');
-  startRiding(friend ? `${friend.name} ke saath safar shuru.` : STORY.Pindi, 'new');
-  checkpoint(trip.s < 100 ? 'Pindi' : 'Joined the ride');
+  const from = trip.s < 100 ? 'Pindi' : plan.start;
+  startRiding(friend ? `${friend.name} ke saath safar shuru.` : STORY[from] || STORY.Pindi, 'new');
+  checkpoint(from || 'Joined the ride');
 }
 
 // ---------- frame loop
@@ -357,6 +371,7 @@ function frame() {
 function advance(dt) {
   updateTogether(dt);
   updateRace();
+  updateJobs(dt);
   updateLandslides(dt);
   updateRope(dt);
   if (game.mode === 'ride') return simulate(dt);
@@ -444,6 +459,8 @@ async function start() {
       month: +(query.get('month') || 6),
       route: query.get('route') || 'babusar',
       bike: query.get('bike') || 'cg125',
+      tuned: query.has('tuned'),
+      tint: query.get('tint') ? '#' + query.get('tint') : undefined,
       pack: ['jacket', 'thermos', 'tools', 'tent', 'snacks'],
       hour: 8,
     });

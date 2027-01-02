@@ -2,16 +2,43 @@
 import { clamp, HALF } from '../model/world.js';
 import { medianAt } from '../model/regions.js';
 import { game } from '../model/state.js';
+import { BIKE_SIZE, roomFor } from '../model/room.js';
 import { rocksNear } from './landslides.js';
 
-const BIKE = 0.38; // half the width of the bike
 const STEP = 0.3; // the way is tested this often, so nothing is too thin or the bike too fast
 const TRIES = 5;
 const KERB = 1.6; // beside the tarmac, still level with it
 
-/** The deepest thing the bike is in at this spot, with the way out as { along, across }. */
+/** A parked car is long: out at its side or at its end, whichever is nearer. */
+function outOfBox({ kind }, along, across, { length, reach }) {
+  const [ahead, aside] = [length - Math.abs(along), reach - Math.abs(across)];
+  if (ahead <= 0 || aside <= 0) return null;
+  return aside < ahead
+    ? { along: 0, across: (Math.sign(across) || 1) * aside, kind, by: aside }
+    : { along: (Math.sign(along) || 1) * ahead, across: 0, kind, by: ahead };
+}
+
+/** A bike is tested in the middle, a car also near both ends: { s, d } from its middle. */
+function* testPoints() {
+  yield [0, 0];
+  const reach = BIKE_SIZE.length - BIKE_SIZE.half;
+  if (reach < 0.7) return;
+  const { heading } = game.crash || game.motion;
+  for (const way of [1, -1]) yield [Math.cos(heading) * reach * way, Math.sin(heading) * reach * way];
+}
 function touching(s, d) {
-  const { road, world, terrain, crowd } = game;
+  let worst = null;
+  for (const [along, across] of testPoints()) {
+    const hit = touchingAt(s + along, d + across, !along && !across);
+    if (hit && (!worst || hit.by > worst.by)) worst = hit;
+  }
+  return worst;
+}
+
+/** The deepest thing the bike is in at this spot, with the way out as { along, across }. whole: also test parked cars. */
+function touchingAt(s, d, whole) {
+  const BIKE = BIKE_SIZE.half + 0.02;
+  const { road, world, terrain, crowd, motion, crash } = game;
   if (Math.abs(d) < 1.3 && medianAt(world, s)) return null; // scraped along instead, see simulation.js
   const p = world.at(s, d);
   const { x, y, z, tx, tz } = p;
@@ -35,6 +62,11 @@ function touching(s, d) {
   }
   for (const item of [...road.obstaclesNear(s), ...rocksNear(s), ...crowd.near(s)]) {
     const [along, across] = [s - item.s, d - item.d];
+    if (item.length) {
+      if (!whole) continue; // roomFor() knows how long you are
+      consider(outOfBox(item, along, across, roomFor(item, { heading: motion.heading, down: !!crash })));
+      continue;
+    }
     const away = Math.hypot(along, across) || 0.01;
     const by = item.radius + BIKE - away;
     if (by > 0) consider({ along: (along / away) * by, across: (across / away) * by, kind: item.kind, by });

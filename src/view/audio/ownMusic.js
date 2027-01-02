@@ -7,12 +7,22 @@ export class OwnMusic {
     this.player.preload = 'auto';
     this.player.onended = ended;
     this.player.onerror = () => this.address && failed();
+    this.player.ontimeupdate = () => this.isSilent() && failed();
     ctx.createMediaElementSource(this.player).connect(output);
+  }
+
+  /** A film without a sound track plays, but there is nothing to hear. */
+  isSilent() {
+    const { player } = this;
+    if (!this.address || player.currentTime < 2) return false;
+    if (player.audioTracks) return player.audioTracks.length === 0;
+    return player.mozHasAudio === false || player.webkitAudioDecodedByteCount === 0;
   }
 
   /** file: what to play, or null for silence. */
   load(file) {
     const old = this.address;
+    this.starting = null; // a start of the file before no longer counts
     this.address = file ? URL.createObjectURL(file) : null;
     if (this.address) this.player.src = this.address;
     else this.player.removeAttribute('src');
@@ -26,10 +36,9 @@ export class OwnMusic {
     if (!this.address || wanted === !player.paused) return;
     if (!wanted) return player.pause();
     if (this.starting) return;
-    this.starting = true;
-    player
-      .play()
+    const start = (this.starting = player.play());
+    start
       .catch(() => null) // not allowed before the first click, tried again later
-      .finally(() => (this.starting = false));
+      .finally(() => this.starting === start && (this.starting = null));
   }
 }

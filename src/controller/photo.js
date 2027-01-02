@@ -45,9 +45,9 @@ export function takePhoto() {
   toast('Saved to your album', 1500);
 }
 
-export function showPostcard() {
+/** onStay: the player closes the card and stays in Skardu. */
+export function showPostcard(onStay) {
   const { trip, photos, world, road, bikeSpec } = game;
-  saves.clearAuto();
   const card = $('#card');
   card.innerHTML = endCard({
     trip,
@@ -61,6 +61,15 @@ export function showPostcard() {
     ),
   });
   card.hidden = false;
-  card.querySelector('.big').onclick = () => location.reload();
+  card.querySelector('.stay').onclick = () => {
+    card.hidden = true;
+    $('#hud').classList.remove('off');
+    onStay();
+  };
+  card.querySelector('.again').onclick = () => {
+    saves.clearAuto();
+    location.reload();
+  };
+  $('#stop').hidden = true;
   $('#hud').classList.add('off');
 }

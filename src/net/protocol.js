@@ -7,7 +7,7 @@ export const HITS = ['kick', 'stick', 'ram', 'felt', 'fell', 'safe', 'rope', 'cu
 /** How hard a bike was rammed, in metres per second. 0 for everything else. */
 export const cleanForce = (force) => (Number.isFinite(force) ? Math.min(Math.max(force, 0), 60) : 0);
 export const STATUS = { ride: 0, stop: 1, menu: 2, away: 3, sleep: 4 };
-const BIKE_KINDS = ['cg125', 'cd70', 'gs150'];
+const BIKE_KINDS = ['cg125', 'cd70', 'gs150', 'cb150', 'trk502', 'gsxr600', 'alto', 'revo', 'civic'];
 const WEATHER = ['clear', 'fair', 'overcast', 'rain', 'storm', 'mist', 'snow', 'dust'];
 const ROUTES = ['babusar', 'kkh'];
 const NAME_LENGTH = 16;
@@ -36,6 +36,7 @@ export const cleanName = (name) =>
 export const cleanRider = (rider) => ({
   name: cleanName(typeof rider?.name === 'string' ? rider.name : ''),
   bike: BIKE_KINDS.includes(rider?.bike) ? rider.bike : BIKE_KINDS[0],
+  tuned: rider?.tuned === true,
   tint: typeof rider?.tint === 'string' && /^#[0-9a-f]{6}$/i.test(rider.tint) ? rider.tint : '#a80f14',
   pack: Array.isArray(rider?.pack)
     ? rider.pack.filter((item) => typeof item === 'string' && /^[a-z]{1,12}$/.test(item)).slice(0, 8)

@@ -2,7 +2,7 @@
 
 ## What it is
 
-A 3D motorbike trip from Rawalpindi to Skardu in the browser. You ride, refuel, eat, sleep and take photos. Friends can join with a room code.
+A 3D road trip from Rawalpindi to Skardu in the browser, by bike or by car. You ride, refuel, eat, sleep and take photos. Friends can join with a room code.
 
 ## What it is built with
 
@@ -45,7 +45,7 @@ The split is by job, not strict: some controllers show a message through `view/u
 - `tools/baked/*-line.json` are the real road lines from Pindi to Skardu.
 - `node tools/route.mjs` turns them into the road, bridges and rivers of the game, `node tools/streets.mjs` into the streets on the map.
 - The world is about a third of the real distance: one unit is 2.9 metres. See `STRETCH` in `src/model/world.js`, and run both tools again after changing it.
-- Everything built beside the road is solid: `world/solids.js` keeps the footprints, `controller/collide.js` tests the bike against them.
+- Everything built beside the road is solid: `world/solids.js` keeps the footprints, `controller/collide.js` tests the bike against them. `model/room.js` says how close the bike may come to a vehicle, moving or parked.
 - `view/world/areaBuildings.js` holds the buildings that belong to one area. Colours such as `'b#8a4f3a'` also choose a surface (brick, stone, plaster, tin, wood), see `SURFACES` in `engine/kit.js`.
 - `src/model/regions.js` decides the building style, road damage, dust and median for every point.
 
@@ -69,6 +69,10 @@ Each player simulates their own bike and sends it many times a second. The serve
 - `public/start.js` runs before the game, in old JavaScript, and explains what is wrong when the game cannot start.
 
 ## Parking and vehicles
+
+- `model/garage.js` lists what you can ride: speed, gears, grip, size, engine sound. `view/vehicles/ride.js` builds it: `bike.js` for bikes (`heavyBikes.js` adds the big ones' parts), `playerCar.js` for cars (`carKit.js` has the parts of the modified ones). Both answer to the same calls, so the rest of the game does not ask which it is.
+- `controller/jobs.js` runs lifts, parcels and the time trial. The job is kept in `trip.job` and saved with the trip.
+- `view/ui/showroom.js` draws the models, `view/ui/ridePicker.js` is the choice itself. The trip planner and the garage in the pause menu (`view/ui/garage.js`) both use it. `controller/changeRide.js` swaps the vehicle in the middle of a trip and tells the room.
 
 - `controller/impact.js` is what every hit feels like (jolt, shake, dust, sound). `controller/roughGround.js` kicks the bike about off the road.
 - `model/shops.js` places the shops, `world/shopHouses.js` builds them, `controller/stops.js` has what they sell and `controller/miniGames.js` the small games.

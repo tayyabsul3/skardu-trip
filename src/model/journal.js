@@ -6,6 +6,10 @@ export const STAMPS = {
   'Babusar Top': { top: 'BABUSAR 4,173 m', urdu: 'بابوسر ٹاپ', color: '#8a2a1e' },
   'Raikot Bridge': { top: 'NANGA PARBAT VIEW', urdu: 'نانگا پربت', color: '#3a4a7a' },
   Jaglot: { top: 'THREE RANGES', urdu: 'تین پہاڑی سلسلے', color: '#5a3a6a' },
+  Katpana: { top: 'COLD DESERT', urdu: 'کٹپنا', color: '#a3762a' },
+  Satpara: { top: 'SATPARA TROUT', urdu: 'سدپارہ', color: '#1d6a86' },
+  Kharpocho: { top: 'KHARPOCHO FORT', urdu: 'کھرپوچو', color: '#6b4326' },
+  Deosai: { top: 'DEOSAI 4,114 m', urdu: 'دیوسائی', color: '#4b7a2e' },
   Kachura: { top: 'KACHURA LAKES', urdu: 'کچورا', color: '#1f6a48' },
 };
 
@@ -17,12 +21,14 @@ export const newStats = () => ({
   closest: null, // metres between you and a passing vehicle
   offRoad: 0, // metres
   chai: 0,
+  lifts: 0, // people and parcels brought where they had to go
   rocks: 0, // seconds of moving rocks
 });
 
 /** Best fitting title first. Each is [test, title, reason]. */
 const TITLES = [
   [(s) => s.knocked >= 3, 'Room ka Badmash', (s) => `${s.knocked} doston ko gira diya`],
+  [(s) => s.lifts >= 4, 'Sarak ka Farishta', (s) => `${s.lifts} logon ke kaam aaye`],
   [(s) => s.falls >= 12, 'Zameen ka Aashiq', (s) => `${s.falls} dafa sarak ko gale lagaya`],
   [
     (s) => s.closest !== null && s.closest < 0.12,

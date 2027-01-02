@@ -1,44 +1,17 @@
 // The player's motorbike: machine, luggage and rider, and how they move together
 import * as THREE from 'three';
 import { std, canvasTex } from '../engine/gfx.js';
-import { clamp, smooth } from '../../model/world.js';
+import { clamp, rng, smooth } from '../../model/world.js';
 import { chamfer, mergeStatic } from './hard.js';
 import { makeRider, rbox, soft, loft } from './rider.js';
 import { buildMachine } from './machine.js';
+import { Kit } from '../engine/kit.js';
+import { seatedPerson } from './riders.js';
+import { vehicleMaterials } from './models.js';
 
-export const BIKES = {
-  cg125: {
-    name: 'CG 125',
-    tag: "The people's legend",
-    top: 105,
-    acc: 6.4,
-    tank: 9.2,
-    kml: 45,
-    comfort: 0.75,
-    color: '#a80f14',
-  },
-  cd70: {
-    name: 'CD 70',
-    tag: 'Slow, tiny, sips petrol',
-    top: 78,
-    acc: 4.8,
-    tank: 8.5,
-    kml: 60,
-    comfort: 0.6,
-    color: '#b3121b',
-  },
-  gs150: {
-    name: 'GS 150',
-    tag: 'Tourer. Comfy and strong',
-    top: 122,
-    acc: 7.6,
-    tank: 12,
-    kml: 38,
-    comfort: 1,
-    color: '#15233f',
-  },
-};
 const RACK = { y: 0.92, z: 0.87 };
+/** Where a passenger sits, and where their hands and feet are. */
+const SEAT = { y: 0.97, z: 0.66, pose: { hands: [0.2, 1.08, 0.36], feet: [0.2, 0.43, 0.42], lean: 0.06 } };
 const STRIDE = 0.84; // metres the bike rolls back for a step with each foot
 const REAR_ARM = 0.6; // metres from the middle of the bike to each axle
 const FRONT_ARM = 0.62;
@@ -75,7 +48,7 @@ const curve = (points, radius, material, segments = 24) => {
   return pipe;
 };
 /** Two glowing cones behind the silencer: a white-hot core inside a blue flame. */
-function nitroFlame({ tip, axis }) {
+export function nitroFlame({ tip, axis }) {
   const flame = new THREE.Group();
   for (const [radius, length, color, strength] of [
     [0.075, 0.95, '#1f6dff', 3.2],
@@ -99,7 +72,8 @@ function nitroFlame({ tip, axis }) {
   flame.visible = false;
   return flame;
 }
-export function makeBike(kind, tint, packed) {
+/** bare: without any luggage, as it stands in the showroom. */
+export function makeBike(kind, tint, packed, bare = false) {
   const root = new THREE.Group();
   const {
     B: body,
@@ -178,7 +152,7 @@ export function makeBike(kind, tint, packed) {
     ];
     onRack.add(curve(path, 0.011, strap, 40), mesh(rbox(0.035, 0.028, 0.014, 0.004), buckle, x, 1.09, 1.082));
   }
-  for (const side of [-1, 1]) {
+  for (const side of bare ? [] : [-1, 1]) {
     if (side > 0 && !has('tools')) continue;
     const bagCloth = side > 0 ? tan : canvas;
     body.add(
@@ -304,6 +278,8 @@ export function makeBike(kind, tint, packed) {
     );
   }
 
+  if (bare) load.visible = pole.visible = false;
+  let pillion = null;
   let walkPhase = 0;
   let spin = 0;
   let rearMaterial = null;
@@ -313,8 +289,27 @@ export function makeBike(kind, tint, packed) {
     tank,
     hideHead: riderModel.hide,
     /** The rider is somewhere else for a moment, see controller/breakdown.js. */
-    showRider: (shown) => (rider.visible = shown),
+    showRider(shown) {
+      rider.visible = shown;
+      riderModel.showHands(shown);
+    },
     teaSpot: riderModel.teaSpot,
+    /** Someone sits behind you, or gets off when style is null. Your bags go on the front for so long. */
+    carry(style) {
+      if (pillion) {
+        body.remove(pillion);
+        pillion.traverse((part) => part.geometry?.dispose());
+      }
+      pillion = null;
+      load.visible = pole.visible = !style;
+      if (!style) return;
+      const people = new Kit(0.02);
+      seatedPerson(people, rng(style.seed || 5), 0, SEAT.y, SEAT.z, { ...style, ...SEAT.pose });
+      pillion = new THREE.Group();
+      const paints = vehicleMaterials();
+      people.build(pillion, paints.solid, paints.solid, paints);
+      body.add(pillion);
+    },
     dashboard,
     /** Show the view behind in the mirrors, or plain chrome when texture is null. */
     showInMirrors(texture) {
